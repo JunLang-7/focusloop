@@ -5,6 +5,9 @@
   "description": "Golden-path end-to-end test that drives the packaged Electron app.",
   "scripts": {
     "e2e": "playwright test",
+    "e2e:smoke": "node run-e2e.mjs --smoke",
+    "e2e:quiet": "node run-e2e.mjs --quiet",
+    "e2e:quiet:smoke": "node run-e2e.mjs --quiet --smoke",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint ."
   },

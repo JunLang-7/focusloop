@@ -17,6 +17,21 @@ export interface CreateWindowOptions {
 
 const DEFAULT_WINDOW = { width: 1280, height: 840 } as const;
 
+/**
+ * Keep the window off the screen, for the e2e harness (`pnpm e2e:quiet`).
+ *
+ * The suite drives the real renderer, so it needs a real window; it does not need that window in
+ * front of whoever is using the machine. Shown normally, every launch takes focus away from the
+ * developer for the length of the run. Hidden, the page still loads, paints and answers Playwright
+ * (the assertions are DOM-level), and nothing appears in the Dock, the taskbar or Alt-Tab.
+ *
+ * `backgroundThrottling` is turned off with it: Chromium throttles timers and rendering in a window
+ * it believes nobody is looking at, and a suite that waits on a 250 ms tick would then wait on a
+ * timer the browser has slowed to once a second. This is a harness knob, like
+ * `FOCUSLOOP_DISTRACTION_SENSOR`; it is read once at startup and production never sets it.
+ */
+const HIDDEN_FOR_E2E = process.env['FOCUSLOOP_E2E_HIDDEN'] === '1';
+
 /** Where the window's own geometry is remembered, beside the database it lives with. */
 function windowStatePath(): string {
   return join(app.getPath('userData'), 'window-state.json');
@@ -45,7 +60,11 @@ export async function createMainWindow(options: CreateWindowOptions): Promise<Br
     appPath: app.getAppPath(),
   });
   // BrowserWindow's icon does not set the macOS Dock icon, especially when running from source.
-  if (process.platform === 'darwin') app.dock?.setIcon(icon);
+  if (process.platform === 'darwin') {
+    app.dock?.setIcon(icon);
+    // A hidden harness run is not a launch the learner should see announced in the Dock.
+    if (HIDDEN_FOR_E2E) app.dock?.hide();
+  }
 
   const window = new BrowserWindow({
     width: restored.width,
@@ -56,6 +75,7 @@ export async function createMainWindow(options: CreateWindowOptions): Promise<Br
     minWidth: WINDOW_MINIMUM.width,
     minHeight: WINDOW_MINIMUM.height,
     show: false,
+    ...(HIDDEN_FOR_E2E ? { focusable: false, skipTaskbar: true } : {}),
     // Follows the OS so the window does not flash the wrong colour before the
     // renderer has painted. An in-app override cannot reach this layer.
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#0f1115' : '#f5f6f8',
@@ -71,6 +91,8 @@ export async function createMainWindow(options: CreateWindowOptions): Promise<Br
       sandbox: true,
       webSecurity: true,
       spellcheck: false,
+      // A hidden window is the one case where Chromium would otherwise throttle the page.
+      backgroundThrottling: !HIDDEN_FOR_E2E,
     },
   });
 
@@ -81,6 +103,8 @@ export async function createMainWindow(options: CreateWindowOptions): Promise<Br
    * this handler exist to prevent.
    */
   window.once('ready-to-show', () => {
+    // `maximize()` would show a hidden window (see above), so neither branch runs in harness mode.
+    if (HIDDEN_FOR_E2E) return;
     window.show();
     if (restored.maximized) window.maximize();
   });
