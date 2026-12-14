@@ -23,19 +23,54 @@ them needs the window. Only the _surfaces_ did.
 
 One preference, `presenceMode`, with two values:
 
-- **`window`** (the default, unchanged): the window is the whole surface, and closing it ends the
-  run.
-- **`tray`**: closing the window hides it. The engine, the sensors and the tick keep running; a tray
-  icon holds "show" and "quit" (the quit that the window's close button used to be); a resume card
-  that appears while no window is visible knocks through a system notification, and one click raises
-  the window with the card mounted and waiting.
+- **`tray`** (the default): closing the window hides it. The engine, the sensors and the tick keep
+  running; a tray icon holds "show" and "quit" (the quit that the window's close button used to be);
+  a resume card that appears while no window is visible knocks through a system notification, and
+  one click raises the window with the card mounted and waiting.
+- **`window`**: the window is the whole surface, and closing it ends the run — the behaviour before
+  this change, kept because some learners study inside the window and want a close to mean it.
+
+`tray` is the default because opening FocusLoop should not be a promise to keep it in front, and
+closing it should not be a promise to stop studying.
+
+### What the tray shows
+
+The icon stays the application's own image — a template image, so macOS keeps its light/dark
+treatment. Status rides on the three surfaces an OS gives a background app, in the order a learner
+meets them:
+
+- **beside the icon** (macOS `setTitle`): the minutes the session has been running, e.g. `7m`.
+  Empty when nothing is running.
+- **the tooltip**: `Focused · 7m` — the state's own name plus the same count. This is the only
+  status surface Windows and Linux have, so it carries the whole sentence there.
+- **the menu's first line**: the same text, disabled, above _Show_ (with its shortcut as a sublabel)
+  and _Quit_.
+
+The state names are the engine's eight, translated in `TRAY_COPY`: Ready, Not started yet, Focused,
+Stuck, Overloaded, Away, Interrupted, Resuming. The menu is rebuilt only when that line changes, so
+the five-second tick does not tear down a native menu.
+
+A coloured badge composited onto the icon was considered and rejected: on macOS it fights the
+system's menu-bar treatment, and on every platform it reads as a third-party status light rather
+than as this app. The measurement it would carry is the minute count, and text carries it better.
+
+### The shortcut
+
+One global accelerator, `CommandOrControl+Shift+F`, registered once at startup and released on
+teardown. It raises the window — nothing else: answering the card stays the learner's click, which
+is the same rule the second-launch handler already follows. Registration can fail because another
+application owns the combination, so the outcome is _reported_ (`PresenceLog.shortcutRegistered`,
+and the readout panel says which of the two happened) rather than assumed.
 
 Three things are deliberately **not** new: the card's lifecycle (`ensureResumeArtifacts` builds it
 exactly as before, and `shownAt` is still the latency clock's zero), the interruption engine, and the
 insights replay. The mode changes _where the learner hears about a resume_, not what a resume is.
 
 The notification is quiet by construction: one knock per checkpoint, never while a visible window
-is already showing the card, and `Notification.isSupported()` is asked before anyone is counted. The
+is already showing the card, and `Notification.isSupported()` is asked before anyone is counted. On
+Windows the toast carries one inline button (`Pick it back up`), which opens the window the card is
+mounted in; it does not accept the resume, because accepting is a decision made after reading. The
+other platforms' notifications are a plain click. The
 copy lives in `packages/shared-types/src/presence.ts` beside `REMINDER_COPY`, because the main
 process says it and one source keeps the sentence the same wherever it is drawn.
 
@@ -67,6 +102,12 @@ notification actually bring the learner back?**
   dashboard, replayed from events).
 - **Notification action rate** — `clicked / shown` per launch, from the presence log.
 
+All four are readable in the app: **More data → Background watch** (`more.page.ts`), which shows the
+measured session count, the newest session's foreground share, the notification counters, and
+whether the shortcut is actually registered. The panel is a snapshot read when it opens; `window` and
+`tray` sessions are not averaged together, because the average of two arrangements is a number about
+neither.
+
 Dogfooding it: run real study sessions twice — once in `window`, once in `tray` — with the same
 material and roughly the same session length, then compare the dashboard's latency and
 re-engagement with the presence log's ratios. `tray` wins if foreground ratio falls without
@@ -76,16 +117,10 @@ latency or re-engagement getting worse; the notification's own verdict is the cl
 
 Preference, not evidence — left for the learner or a later change:
 
-- Whether the tray icon carries session state (a tinted icon, a badge) rather than the plain app
-  icon. The menu labels are the only state text today.
-- The notification's tone and intensity (one knock per interruption is the current ceiling; the
-  copy is deliberately calm).
-- Windows toast inline actions (`Notification` supports `actions` there); the current notification
-  is click-to-open on every platform.
 - A menu-bar accessory build (`LSUIElement`, no Dock icon) — a packaging change, only worth making
   if the tray experiment wins first.
-- Where the readout lives in the UI (`getPresenceLog` is reachable from the renderer; no screen
-  shows it yet).
+- Whether the window should also be raised when a session starts from elsewhere (there is no such
+  path today: a session still begins with two clicks in the window).
 
 ## Verification
 
@@ -100,7 +135,10 @@ Preference, not evidence — left for the learner or a later change:
 - `apps/desktop-e2e/tests/presence.spec.ts` — the real app: closing hides and the run carries on
   (card offered, notification counted, ratio measured, resume answered with a recorded latency);
   closing is still the end in `window` mode; a visible window answers the card itself so the
-  notification stays quiet.
+  notification stays quiet; the readout panel reports the measurement and the shortcut is
+  registered _with the OS_ (`globalShortcut.isRegistered`), not merely believed to be.
+- This spec, `distraction-sensor` and `window-bounds` read OS-level window state, so the quiet
+  runner (`pnpm e2e:quiet`) skips them; the full `pnpm e2e` covers them.
 
 ## Known neighbours, unchanged
 

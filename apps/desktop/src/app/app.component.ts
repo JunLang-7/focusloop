@@ -246,14 +246,7 @@ export class AppComponent implements OnInit, OnDestroy {
   protected readonly settingsReady = this.stateService.settingsReady;
   protected readonly onboarded = this.stateService.onboarded;
   protected readonly runtime = this.stateService.runtime;
-  protected readonly settingsPlatform = computed(() => {
-    const platform = this.runtime()?.platform;
-    if (platform !== undefined && platform.length > 0) return platform;
-    const userAgent = navigator.userAgent;
-    if (/Mac|iPhone|iPad/.test(userAgent)) return 'darwin';
-    if (/Windows/.test(userAgent)) return 'win32';
-    return 'linux';
-  });
+  protected readonly settingsPlatform = this.stateService.platform;
   protected readonly settingsShortcutKeys = computed<readonly string[]>(() =>
     this.settingsPlatform() === 'darwin' ? ['⌘', ','] : ['Ctrl', '+', ','],
   );

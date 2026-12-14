@@ -1,26 +1,28 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { DispatchEventResponse } from '@focusloop/shared-types';
+import type { DispatchEventResponse, LearningState } from '@focusloop/shared-types';
 
 /*
  * `electron` is mocked for the same reason `distraction-sensor.spec.ts` mocks it: this module is
  * main-process code and there is no Electron runtime under vitest. The doubles capture what the
  * controller does to them — the tray it builds, the notifications it shows, the closes it
- * intercepts — which is exactly the contract under test.
+ * intercepts, the shortcut it registers — which is exactly the contract under test.
  */
 let quitCount = 0;
 const appHandlers = new Map<string, () => void>();
+const registrations = new Map<string, () => void>();
 
 class FakeTray {
   static instances: FakeTray[] = [];
   destroyed = false;
   tooltip = '';
-  menu: { template: unknown[] } | null = null;
+  title = '';
+  menu: { template: FakeMenuItem[] } | null = null;
 
   constructor(public icon: unknown) {
     FakeTray.instances.push(this);
   }
 
-  setContextMenu(menu: { template: unknown[] }): void {
+  setContextMenu(menu: { template: FakeMenuItem[] }): void {
     this.menu = menu;
   }
 
@@ -28,23 +30,42 @@ class FakeTray {
     this.tooltip = tooltip;
   }
 
+  setTitle(title: string): void {
+    this.title = title;
+  }
+
   destroy(): void {
     this.destroyed = true;
   }
 }
 
+interface FakeMenuItem {
+  readonly label?: string;
+  readonly sublabel?: string;
+  readonly enabled?: boolean;
+  readonly type?: string;
+  readonly click?: () => void;
+}
+
 class FakeNotification {
   static supported = true;
   static instances: FakeNotification[] = [];
-  readonly clicks = new Map<string, () => void>();
+  readonly handlers = new Map<string, () => void>();
   shown = false;
 
-  constructor(public options: { title: string; body: string }) {
+  constructor(
+    public options: {
+      title: string;
+      body: string;
+      actions?: readonly { type: string; text: string }[];
+      closeButtonText?: string;
+    },
+  ) {
     FakeNotification.instances.push(this);
   }
 
   on(event: string, handler: () => void): void {
-    this.clicks.set(event, handler);
+    this.handlers.set(event, handler);
   }
 
   show(): void {
@@ -69,16 +90,26 @@ vi.mock('electron', () => ({
     },
   },
   Menu: {
-    buildFromTemplate: (template: unknown[]) => ({ template }),
+    buildFromTemplate: (template: FakeMenuItem[]) => ({ template }),
   },
   nativeImage: {
     createFromPath: () => ({ resize: () => ({}) }),
+  },
+  globalShortcut: {
+    register: (accelerator: string, handler: () => void) => {
+      registrations.set(accelerator, handler);
+      return true;
+    },
+    unregister: (accelerator: string) => {
+      registrations.delete(accelerator);
+    },
   },
   Notification: FakeNotification,
   Tray: FakeTray,
 }));
 
 const { createPresenceController } = await import('./presence');
+const { PRESENCE_SHORTCUT } = await import('@focusloop/shared-types');
 
 /** A window the spec can close, the way Electron would. */
 function fakeWindow() {
@@ -169,22 +200,35 @@ function plainResponse(): DispatchEventResponse {
   };
 }
 
-function createHarness(overrides?: { locale?: 'en' | 'zh' }) {
+function createHarness(overrides?: {
+  locale?: 'en' | 'zh';
+  platform?: string;
+  mode?: 'window' | 'tray';
+  state?: LearningState;
+}) {
   const settings = {
     locale: overrides?.locale ?? 'en',
-    presenceMode: 'window' as 'window' | 'tray',
+    presenceMode: overrides?.mode ?? ('window' as 'window' | 'tray'),
   };
+  const session: { state: LearningState; startedAt: string } | null =
+    overrides?.state === undefined
+      ? null
+      : { state: overrides.state, startedAt: '2026-01-01T00:00:00.000Z' };
   const firstWindow = fakeWindow();
   let surfaceCount = 0;
   const controller = createPresenceController({
     windows: () => [firstWindow.window],
     settings: () => settings,
+    session: () => session,
     surface: () => {
       surfaceCount++;
     },
     iconPath: '/icon.png',
+    // Seven whole minutes into the session, so the minute count is not a coincidence.
+    now: () => Date.parse('2026-01-01T00:07:30.000Z'),
+    platform: overrides?.platform ?? 'darwin',
   });
-  return { settings, firstWindow, surfaceCount: () => surfaceCount, controller };
+  return { settings, session, firstWindow, surfaceCount: () => surfaceCount, controller };
 }
 
 beforeEach(() => {
@@ -193,6 +237,7 @@ beforeEach(() => {
   FakeNotification.supported = true;
   quitCount = 0;
   appHandlers.clear();
+  registrations.clear();
 });
 
 describe('the tray follows the stored mode', () => {
@@ -213,10 +258,12 @@ describe('the tray follows the stored mode', () => {
     expect(FakeTray.instances).toHaveLength(1);
     const tray = FakeTray.instances[0]!;
     expect(tray.destroyed).toBe(false);
-    expect(tray.tooltip).toBe('FocusLoop 仍在记录');
-    const template = tray.menu?.template as { label: string; click?: () => void }[];
-    expect(template[0]?.label).toBe('打开 FocusLoop');
-    expect(template[2]?.label).toBe('退出 FocusLoop');
+    const template = tray.menu?.template ?? [];
+    expect(template[0]?.label).toBe('FocusLoop 仍在记录');
+    expect(template[0]?.enabled).toBe(false);
+    expect(template[2]?.label).toBe('打开 FocusLoop');
+    expect(template[2]?.sublabel).toBe('⌘⇧F');
+    expect(template[4]?.label).toBe('退出 FocusLoop');
   });
 
   it('takes the tray away again when the mode returns to the window', () => {
@@ -234,9 +281,87 @@ describe('the tray follows the stored mode', () => {
     const { controller, settings } = createHarness();
     settings.presenceMode = 'tray';
     controller.reconcile();
-    const template = FakeTray.instances[0]!.menu?.template as { click?: () => void }[];
-    template[2]?.click?.();
+    const template = FakeTray.instances[0]!.menu?.template ?? [];
+    template[4]?.click?.();
     expect(quitCount).toBe(1);
+  });
+});
+
+describe('the tray carries the session state', () => {
+  it('names the state and the minutes, in the tooltip, the menu and the macOS title', () => {
+    const { controller, settings } = createHarness({ state: 'FOCUSED' });
+    settings.presenceMode = 'tray';
+    controller.reconcile();
+    const tray = FakeTray.instances[0]!;
+    expect(tray.tooltip).toBe('Focused · 7m');
+    expect(tray.title).toBe('7m');
+    expect(tray.menu?.template[0]?.label).toBe('Focused · 7m');
+  });
+
+  it('translates the state, because the menu is read, not parsed', () => {
+    const { controller, settings } = createHarness({ locale: 'zh', state: 'INTERRUPTED' });
+    settings.presenceMode = 'tray';
+    controller.reconcile();
+    expect(FakeTray.instances[0]?.menu?.template[0]?.label).toBe('被打断 · 7m');
+  });
+
+  it('leaves the macOS title empty when nothing is running, and says so in the menu', () => {
+    const { controller, settings } = createHarness();
+    settings.presenceMode = 'tray';
+    controller.reconcile();
+    const tray = FakeTray.instances[0]!;
+    expect(tray.title).toBe('');
+    expect(tray.tooltip).toBe('FocusLoop is still watching');
+    expect(tray.menu?.template[0]?.label).toBe('FocusLoop is still watching');
+  });
+
+  it('has no title slot on a platform that does not draw one', () => {
+    const { controller, settings } = createHarness({ platform: 'win32', state: 'FOCUSED' });
+    settings.presenceMode = 'tray';
+    controller.reconcile();
+    const tray = FakeTray.instances[0]!;
+    expect(tray.title).toBe('');
+    // The state still reaches the learner, through the two surfaces Windows does have.
+    expect(tray.tooltip).toBe('Focused · 7m');
+    expect(tray.menu?.template[0]?.label).toBe('Focused · 7m');
+  });
+
+  it('rebuilds only when what it shows changes', () => {
+    const { controller, settings, session } = createHarness({ state: 'FOCUSED' });
+    settings.presenceMode = 'tray';
+    controller.reconcile();
+    const tray = FakeTray.instances[0]!;
+    const first = tray.menu;
+    controller.reconcile();
+    // Same signature, same menu object: a five-second tick must not rebuild a native menu.
+    expect(tray.menu).toBe(first);
+    session!.state = 'INTERRUPTED';
+    controller.reconcile();
+    expect(tray.menu).not.toBe(first);
+    expect(tray.menu?.template[0]?.label).toBe('Interrupted · 7m');
+  });
+});
+
+describe('the global shortcut', () => {
+  it('is registered at construction and reported as such', () => {
+    const { controller } = createHarness();
+    expect(registrations.has(PRESENCE_SHORTCUT)).toBe(true);
+    expect(controller.shortcutRegistered()).toBe(true);
+  });
+
+  it('raises the window without touching the session', () => {
+    const { controller, settings, surfaceCount } = createHarness();
+    settings.presenceMode = 'tray';
+    expect(controller.isActive()).toBe(true);
+    registrations.get(PRESENCE_SHORTCUT)!();
+    expect(surfaceCount()).toBe(1);
+  });
+
+  it('is released on teardown, so a later launch can have it', () => {
+    const { controller } = createHarness();
+    controller.dispose();
+    expect(registrations.has(PRESENCE_SHORTCUT)).toBe(false);
+    expect(controller.shortcutRegistered()).toBe(false);
   });
 });
 
@@ -324,9 +449,34 @@ describe('the resume notification', () => {
     settings.presenceMode = 'tray';
     firstWindow.state.visible = false;
     controller.handlePublish(resumeResponse('checkpoint-1'));
-    FakeNotification.instances[0]?.clicks.get('click')?.();
+    FakeNotification.instances[0]?.handlers.get('click')?.();
     expect(controller.counts()).toEqual({ shown: 1, clicked: 1 });
     expect(surfaceCount()).toBe(1);
+  });
+
+  it('gives Windows a labelled button that opens the window, and does not answer for the learner', () => {
+    const { controller, settings, firstWindow, surfaceCount } = createHarness({
+      platform: 'win32',
+    });
+    controller.installOn(firstWindow.window);
+    settings.presenceMode = 'tray';
+    firstWindow.state.visible = false;
+    controller.handlePublish(resumeResponse('checkpoint-1'));
+    const notice = FakeNotification.instances[0]!;
+    expect(notice.options.actions).toEqual([{ type: 'button', text: 'Pick it back up' }]);
+    // The action raises the window the card is mounted in; accepting stays the learner's click.
+    notice.handlers.get('action')?.();
+    expect(surfaceCount()).toBe(1);
+    expect(controller.counts()).toEqual({ shown: 1, clicked: 1 });
+  });
+
+  it('leaves the other platforms a plain click, because they have no buttons', () => {
+    const { controller, settings, firstWindow } = createHarness({ platform: 'darwin' });
+    controller.installOn(firstWindow.window);
+    settings.presenceMode = 'tray';
+    firstWindow.state.visible = false;
+    controller.handlePublish(resumeResponse('checkpoint-1'));
+    expect(FakeNotification.instances[0]?.options.actions).toBeUndefined();
   });
 
   it('ignores the responses that carry no card at all', () => {

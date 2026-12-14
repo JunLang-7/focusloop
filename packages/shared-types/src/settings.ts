@@ -68,15 +68,19 @@ export function coerceClockFormat(value: unknown): ClockFormat {
  * app keeps watching while it is closed: the engine, the idle sensor and the tick keep running
  * behind a tray icon, and a resume notification can reach the learner without one.
  *
+/**
  * Stored as a preference rather than a window state, so a stored `tray` never hides or shows
  * anything on its own after a restart — the window is born visible either way, and the mode says
  * what *closing* it means.
+ *
+ * `tray` is the default because it is the arrangement that asks the least of the learner: opening
+ * FocusLoop is not a promise to keep it in front, and closing it is not a promise to stop studying.
  */
 export const PRESENCE_MODES = ['window', 'tray'] as const;
 
 export type PresenceMode = (typeof PRESENCE_MODES)[number];
 
-export const DEFAULT_PRESENCE_MODE: PresenceMode = 'window';
+export const DEFAULT_PRESENCE_MODE: PresenceMode = 'tray';
 
 export function isPresenceMode(value: unknown): value is PresenceMode {
   return typeof value === 'string' && (PRESENCE_MODES as readonly string[]).includes(value);

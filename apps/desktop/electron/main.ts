@@ -104,6 +104,10 @@ async function bootstrap(): Promise<void> {
   const presence = createPresenceController({
     windows: () => BrowserWindow.getAllWindows(),
     settings: () => service.engine.getSettings(),
+    session: () => {
+      const session = service.engine.getCurrentSession()?.session;
+      return session === undefined ? null : { state: session.state, startedAt: session.startedAt };
+    },
     surface: () => surfaceWindow(BrowserWindow.getAllWindows()),
     iconPath: appIconPath({
       isPackaged: app.isPackaged,
@@ -122,6 +126,7 @@ async function bootstrap(): Promise<void> {
     log: () => ({
       sessions: presenceSampler.log(),
       ...presence.counts(),
+      shortcutRegistered: presence.shortcutRegistered(),
     }),
   });
   await startBridge(service, router);

@@ -38,6 +38,11 @@ describe('presenceRecordKey', () => {
 
 describe('emptyPresenceLog', () => {
   it('is the log a caller with no presence machinery reads', () => {
-    expect(emptyPresenceLog()).toEqual({ sessions: [], shown: 0, clicked: 0 });
+    expect(emptyPresenceLog()).toEqual({
+      sessions: [],
+      shown: 0,
+      clicked: 0,
+      shortcutRegistered: false,
+    });
   });
 });

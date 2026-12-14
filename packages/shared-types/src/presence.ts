@@ -1,4 +1,5 @@
 import { DEFAULT_LOCALE, type Locale } from './settings';
+import type { LearningState } from './state';
 
 /**
  * The ambient surfaces' own sentences, held here rather than in the renderer's dictionary because
@@ -23,22 +24,76 @@ export const RESUME_NOTICE_COPY: Record<Locale, { readonly title: string; readon
     },
   };
 
-/** The tray's two labels, bilingual for the same reason as the notification copy. */
+/** The tray's own labels, bilingual for the same reason as the notification copy. */
 export const TRAY_COPY: Record<
   Locale,
-  { readonly show: string; readonly quit: string; readonly tooltip: string }
+  {
+    readonly show: string;
+    readonly quit: string;
+    readonly tooltip: string;
+    /** The state line the menu opens with, so the icon is not the only place a state lives. */
+    readonly states: Record<LearningState, string>;
+    /** The Windows toast's inline button, when the platform supports actions. */
+    readonly open: string;
+  }
 > = {
   en: {
     show: 'Show FocusLoop',
     quit: 'Quit FocusLoop',
     tooltip: 'FocusLoop is still watching',
+    open: 'Pick it back up',
+    states: {
+      READY: 'Ready',
+      INITIATION_FRICTION: 'Not started yet',
+      FOCUSED: 'Focused',
+      CONFUSED: 'Stuck',
+      OVERLOADED: 'Overloaded',
+      DISTRACTED: 'Away',
+      INTERRUPTED: 'Interrupted',
+      RESUMING: 'Resuming',
+    },
   },
   zh: {
     show: '打开 FocusLoop',
     quit: '退出 FocusLoop',
     tooltip: 'FocusLoop 仍在记录',
+    open: '回到原位',
+    states: {
+      READY: '就绪',
+      INITIATION_FRICTION: '还没开始',
+      FOCUSED: '专注中',
+      CONFUSED: '卡住了',
+      OVERLOADED: '超负荷',
+      DISTRACTED: '离开了',
+      INTERRUPTED: '被打断',
+      RESUMING: '正在回来',
+    },
   },
 };
+
+/**
+ * The one global shortcut the app registers.
+ *
+ * Electron's own accelerator vocabulary, so the main process registers exactly what the settings
+ * hint shows. `CommandOrControl` is the platform's modifier, which is what a learner expects on
+ * each OS rather than the same physical key everywhere.
+ */
+export const PRESENCE_SHORTCUT = 'CommandOrControl+Shift+F';
+
+/**
+ * How the shortcut is written for a learner, which is not how Electron spells it.
+ *
+ * The settings panel draws keycaps from this list because `CommandOrControl+Shift+F` is an
+ * instruction for a programmer, and the point of the hint is that a learner can read it.
+ */
+export function presenceShortcutKeys(platform: string): readonly string[] {
+  return platform === 'darwin' ? ['⌘', '⇧', 'F'] : ['Ctrl', '+', 'Shift', '+', 'F'];
+}
+
+/** The same, as one string: the tray menu's accelerator label and the settings hint. */
+export function presenceShortcutLabel(platform: string): string {
+  return presenceShortcutKeys(platform).join('');
+}
 
 /**
  * One session's presence measurements.
@@ -78,11 +133,18 @@ export interface PresenceLog {
   readonly shown: number;
   /** Resume notifications the learner clicked since launch. */
   readonly clicked: number;
+  /**
+   * Whether the global shortcut is actually registered.
+   *
+   * Reported rather than assumed: another application can already own the combination, and a hint
+   * that promises a key nothing answers is the kind of quiet lie this app avoids everywhere else.
+   */
+  readonly shortcutRegistered: boolean;
 }
 
 /** The empty log, for callers with no presence machinery running. */
 export function emptyPresenceLog(): PresenceLog {
-  return { sessions: [], shown: 0, clicked: 0 };
+  return { sessions: [], shown: 0, clicked: 0, shortcutRegistered: false };
 }
 
 /**
@@ -112,10 +174,6 @@ export function resumeNoticeCopy(locale: Locale): {
 /**
  * The tray labels for a locale, or the app's default; same reasoning as the copy above.
  */
-export function trayCopy(locale: Locale): {
-  readonly show: string;
-  readonly quit: string;
-  readonly tooltip: string;
-} {
+export function trayCopy(locale: Locale): (typeof TRAY_COPY)[Locale] {
   return TRAY_COPY[locale] ?? TRAY_COPY[DEFAULT_LOCALE];
 }

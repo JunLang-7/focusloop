@@ -37,6 +37,7 @@ import type {
   ModelSettings,
   LlmSettings,
   PresenceMode,
+  PresenceLog,
   SaveProviderRequest,
   ActiveModelSelection,
   TestModelResult,
@@ -58,6 +59,7 @@ import type {
   WeeklyReflection,
 } from '@focusloop/shared-types';
 import type { FocusNoticeFold } from './focus-notice';
+import { resolvePlatform } from './platform';
 import type { MessageKey } from './i18n/messages.en';
 import { answerSourceNote, insertAnswerText } from './step-answer';
 import { shouldSuggestRescueText } from './rescue-suggestion';
@@ -109,6 +111,20 @@ export class AppStateService {
   }
 
   readonly runtime = signal<RuntimeInfo | null>(null);
+
+  /**
+   * The platform the keyboard hints speak, resolved once and shared.
+   *
+   * Three surfaces need it (the settings binding, the presence shortcut, and anything else that
+   * writes a modifier key), and each of them computing it separately is how two of them end up
+   * disagreeing about what key a Mac has.
+   */
+  readonly platform = computed(() =>
+    resolvePlatform(
+      this.runtime()?.platform,
+      typeof navigator === 'undefined' ? '' : navigator.userAgent,
+    ),
+  );
   /**
    * The model in use, and whether a key is configured (#255).
    *
@@ -951,6 +967,21 @@ export class AppStateService {
   /** Bridge status and pairing token, shown to the user so they can pair the extension. */ async loadBridgeInfo(): Promise<BridgeInfo | null> {
     try {
       return await this.api.getBridgeInfo();
+    } catch (error) {
+      this.lastError.set(error instanceof Error ? error.message : String(error));
+      return null;
+    }
+  }
+
+  /**
+   * The presence experiment's readout: per-session foreground ratios and the notification counters.
+   *
+   * Read on demand rather than kept live, because it is an instrument and not a screen the learner
+   * studies: the panel is drawn when they open it, from the moment they ask.
+   */
+  async loadPresenceLog(): Promise<PresenceLog | null> {
+    try {
+      return await this.api.getPresenceLog();
     } catch (error) {
       this.lastError.set(error instanceof Error ? error.message : String(error));
       return null;

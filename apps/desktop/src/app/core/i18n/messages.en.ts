@@ -33,7 +33,7 @@ const en = {
   'settings.materialHint': 'Show the original material alongside your learning steps.',
   'settings.presence': 'Keep watching in the background',
   'settings.presenceHint':
-    'Closing the window hides it instead of ending the run, and a system notification can bring you back to where you were. Off by default.',
+    'Closing the window hides it instead of ending the run, and a system notification can bring you back to where you were. On by default; the tray keeps the session state, and {shortcut} raises the window from anywhere.',
   'settings.reminder': 'Daily reminder',
   'settings.reminderHint': 'A nudge to start, at a time you choose. Never inside a session.',
   'settings.reminderBlocked':
@@ -529,6 +529,20 @@ const en = {
   'more.bridge.stopped':
     'The bridge is not running. The Demo Event Simulator covers the same path.',
   'more.bridge.unavailable': 'Bridge status unavailable.',
+  'more.presence.title': 'Background watch',
+  'more.presence.hint':
+    'What the companion mode measured on this machine: how much of each session needed the window in front, and whether the resume notification reached you. Kept locally with everything else.',
+  'more.presence.sessions': 'Sessions measured',
+  'more.presence.foreground': 'Window in front',
+  'more.presence.foregroundHint':
+    'Share of the latest session with a window focused. Lower is the companion working.',
+  'more.presence.notifications': 'Resume notices shown / opened',
+  'more.presence.notificationsHint': 'Since this launch. One knock per interruption.',
+  'more.presence.shortcut': 'Raise the window',
+  'more.presence.shortcutOn': 'Registered.',
+  'more.presence.shortcutOff':
+    'Not registered — another application already owns this combination.',
+  'more.presence.unavailable': 'Presence measurements unavailable.',
   'more.events': 'Recent events',
   'more.events.none': 'No events recorded yet.',
   // No singular form: the badge only renders for a run of two or more.

@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import {
   CLOCK_FORMATS,
   SUPPORTED_LOCALES,
+  presenceShortcutLabel,
   type ClockFormat,
   type Locale,
   type ThemePreference,
@@ -124,7 +125,7 @@ import { I18nService, LOCALE_LABELS } from '../core/i18n/i18n.service';
       <section class="general__row">
         <div>
           <h2 id="presence-title">{{ t('settings.presence') }}</h2>
-          <p>{{ t('settings.presenceHint') }}</p>
+          <p>{{ t('settings.presenceHint', { shortcut: shortcutLabel() }) }}</p>
         </div>
         <button
           type="button"
@@ -199,6 +200,10 @@ export class GeneralSettingsComponent {
   protected readonly locales = SUPPORTED_LOCALES;
   protected readonly labels = LOCALE_LABELS;
   protected readonly clockFormats = CLOCK_FORMATS;
+  /** The presence hint names the global shortcut, in this keyboard's own spelling. */
+  protected shortcutLabel(): string {
+    return presenceShortcutLabel(this.state.platform());
+  }
   protected chooseLocale(event: Event): void {
     void this.state.setLocale((event.target as HTMLSelectElement).value as Locale);
   }

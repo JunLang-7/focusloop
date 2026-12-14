@@ -45,13 +45,23 @@ async function startSession(page: Page): Promise<void> {
   await page.getByTestId('start-task').first().click();
 }
 
-/** Flips the companion preference through the settings surface, the way the learner would. */
-async function chooseCompanionMode(page: Page): Promise<void> {
+/**
+ * Flips the companion preference through the settings surface, the way the learner would.
+ *
+ * `tray` is the default now, so the mode is asserted rather than toggled blind: a switch that is
+ * already on would otherwise be turned off by this click and the spec would test the reverse.
+ */
+async function choosePresenceMode(page: Page, mode: 'tray' | 'window'): Promise<void> {
   await openSidebar(page);
   await page.getByTestId('nav-settings').click();
   await expect(page.getByRole('dialog', { name: 'Settings', exact: true })).toBeVisible();
-  await page.getByTestId('presence-toggle').click();
-  await expect(page.getByTestId('presence-toggle')).toHaveAttribute('aria-checked', 'true');
+  const toggle = page.getByTestId('presence-toggle');
+  // Asked first, then switched only if needed: a switch that is already in the wanted position
+  // would otherwise be flipped by this helper into the opposite one.
+  if ((await toggle.getAttribute('aria-checked')) !== String(mode === 'tray')) {
+    await toggle.click();
+  }
+  await expect(toggle).toHaveAttribute('aria-checked', String(mode === 'tray'));
   await page.getByTestId('settings-close').click();
   await expect(page.getByTestId('settings-dialog')).toHaveCount(0);
 }
@@ -72,7 +82,6 @@ test('closing the window hides it in companion mode, and the run carries on with
   const profile = mkdtempSync(join(tmpdir(), 'focusloop-presence-'));
   const { app, page } = await launch(profile);
   try {
-    await chooseCompanionMode(page);
     await startSession(page);
 
     // Whether this machine can show a notification at all is a fact about the OS, not the wiring.
@@ -166,6 +175,8 @@ test('closing the window is still the end of it in window mode', async () => {
   const { app, page } = await launch(profile);
   try {
     await startSession(page);
+    // The companion mode is the default, so this spec has to ask for the ordinary one by name.
+    await choosePresenceMode(page, 'window');
     await app.evaluate(({ BrowserWindow }) => {
       BrowserWindow.getAllWindows()[0]?.close();
     });
@@ -188,7 +199,6 @@ test('a visible window answers the card itself, so the notification stays quiet'
   const profile = mkdtempSync(join(tmpdir(), 'focusloop-presence-visible-'));
   const { app, page } = await launch(profile);
   try {
-    await chooseCompanionMode(page);
     await startSession(page);
 
     await fireDemoEvent(page, 'distraction');
@@ -200,6 +210,52 @@ test('a visible window answers the card itself, so the notification stays quiet'
     const log = await presenceLog(page);
     expect(log.shown).toBe(0);
     await page.screenshot({ path: testInfo.outputPath('companion-visible.png') });
+  } finally {
+    await app.close();
+    rmSync(profile, { recursive: true, force: true });
+  }
+});
+
+test('the readout reports the measurement, and the shortcut is registered with the OS', async ({}, testInfo) => {
+  const profile = mkdtempSync(join(tmpdir(), 'focusloop-presence-readout-'));
+  const { app, page } = await launch(profile);
+  try {
+    await startSession(page);
+
+    /*
+     * The shortcut's registration is asked of the OS rather than of the app: a boolean the app
+     * stores about itself would be true even when another application has taken the keys.
+     */
+    const registered = await app.evaluate(
+      ({ globalShortcut }, accelerator) => globalShortcut.isRegistered(accelerator),
+      'CommandOrControl+Shift+F',
+    );
+    expect(registered).toBe(true);
+
+    const log = await page.evaluate(() => globalThis.focusloop.getPresenceLog());
+    expect(log.shortcutRegistered).toBe(true);
+
+    /*
+     * The panel reads once, when it opens — so the record has to exist before it is opened. The
+     * sampler's first tick is what starts one; polling the seam is how the spec waits for it
+     * instead of sleeping.
+     */
+    await expect
+      .poll(
+        async () =>
+          (await page.evaluate(() => globalThis.focusloop.getPresenceLog())).sessions.length,
+      )
+      .toBeGreaterThan(0);
+
+    // The panel is where the ratio and the counters are read, so it is driven like any other screen.
+    await page.evaluate(() => {
+      location.hash = '#/more';
+    });
+    await expect(page.getByTestId('presence-section')).toBeVisible();
+    await expect(page.getByTestId('presence-sessions')).toContainText('1');
+    await expect(page.getByTestId('presence-notifications')).toBeVisible();
+    await expect(page.getByTestId('presence-shortcut')).toContainText('F');
+    await page.screenshot({ path: testInfo.outputPath('presence-readout.png') });
   } finally {
     await app.close();
     rmSync(profile, { recursive: true, force: true });
