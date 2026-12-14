@@ -4,6 +4,7 @@ import {
   AGENT_MEMORY_SCOPES,
   CLOCK_FORMATS,
   INSIGHT_RANGES,
+  PRESENCE_MODES,
   SUPPORTED_LOCALES,
   THEME_PREFERENCES,
   TUTOR_MODES,
@@ -30,6 +31,7 @@ import {
   parseSetLocale,
   parseSetAmbientSound,
   parseSetOnboarded,
+  parseSetPresenceMode,
   parseSetReminderEnabled,
   parseSetReminderTime,
   parseSetClockFormat,
@@ -184,6 +186,17 @@ describe('the preload and the main process agree on every payload', () => {
     expect(() =>
       parseSetClockFormat(IPC_CHANNELS.setClockFormat, { clockFormat: '13h' }),
     ).toThrowError(/unsupported clock format/);
+  });
+
+  it('the presence channel accepts what the preload sends, and refuses a mode nobody implemented', () => {
+    for (const presenceMode of PRESENCE_MODES) {
+      expect(
+        parseSetPresenceMode(IPC_CHANNELS.setPresenceMode, payload.setPresenceMode(presenceMode)),
+      ).toEqual({ presenceMode });
+    }
+    expect(() =>
+      parseSetPresenceMode(IPC_CHANNELS.setPresenceMode, { presenceMode: 'menu-bar' }),
+    ).toThrowError(/unsupported presence mode/);
   });
 
   it('the mood channels accept what the preload sends, and refuse a value the screen cannot offer', () => {

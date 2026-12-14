@@ -60,6 +60,32 @@ export function coerceClockFormat(value: unknown): ClockFormat {
   return isClockFormat(value) ? value : DEFAULT_CLOCK_FORMAT;
 }
 
+/**
+ * How FocusLoop occupies the learner's machine while it runs.
+ *
+ * `window` is the ordinary desktop app: the window is the surface, and closing it is the end of the
+ * run. `tray` is the companion — the window is a tool the learner opens when they want it, and the
+ * app keeps watching while it is closed: the engine, the idle sensor and the tick keep running
+ * behind a tray icon, and a resume notification can reach the learner without one.
+ *
+ * Stored as a preference rather than a window state, so a stored `tray` never hides or shows
+ * anything on its own after a restart — the window is born visible either way, and the mode says
+ * what *closing* it means.
+ */
+export const PRESENCE_MODES = ['window', 'tray'] as const;
+
+export type PresenceMode = (typeof PRESENCE_MODES)[number];
+
+export const DEFAULT_PRESENCE_MODE: PresenceMode = 'window';
+
+export function isPresenceMode(value: unknown): value is PresenceMode {
+  return typeof value === 'string' && (PRESENCE_MODES as readonly string[]).includes(value);
+}
+
+export function coercePresenceMode(value: unknown): PresenceMode {
+  return isPresenceMode(value) ? value : DEFAULT_PRESENCE_MODE;
+}
+
 export interface AppSettings {
   readonly locale: Locale;
   readonly theme: ThemePreference;
@@ -84,6 +110,14 @@ export interface AppSettings {
   readonly reminderEnabled: boolean;
   /** `HH:MM`, 24-hour. The time the daily reminder fires when it is enabled. */
   readonly reminderTime: string;
+  /**
+   * What closing the window means while a session runs; see `PresenceMode`.
+   *
+   * A companion preference, decided by the learner rather than for them: some study inside this
+   * window and want it gone when it is gone, and some study beside it and want the watching to
+   * outlast the window.
+   */
+  readonly presenceMode: PresenceMode;
   /** Whether the first-run questionnaire has been answered, so it is shown once. */
   readonly onboarded: boolean;
 }

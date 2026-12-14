@@ -22,6 +22,8 @@ import type {
   SetClockFormatRequest,
   ClockFormat,
   SetLocaleRequest,
+  SetPresenceModeRequest,
+  PresenceMode,
   SetThemeRequest,
   SetShowMaterialTextRequest,
   SaveProviderRequest,
@@ -100,6 +102,7 @@ export const payload = {
   setReminderTime: (reminderTime: string): SetReminderTimeRequest => ({ reminderTime }),
   setOnboarded: (onboarded: boolean): SetOnboardedRequest => ({ onboarded }),
   setClockFormat: (clockFormat: ClockFormat): SetClockFormatRequest => ({ clockFormat }),
+  setPresenceMode: (presenceMode: PresenceMode): SetPresenceModeRequest => ({ presenceMode }),
   saveLlmProvider: (request: SaveProviderRequest): SaveProviderRequest => ({
     provider: request.provider,
     ...(request.apiKey === undefined ? {} : { apiKey: request.apiKey }),

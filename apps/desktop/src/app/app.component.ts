@@ -314,6 +314,7 @@ export class AppComponent implements OnInit, OnDestroy {
       this.stateService.ambientSound.set(settings.ambientSound);
       this.stateService.reminderEnabled.set(settings.reminderEnabled);
       this.stateService.reminderTime.set(settings.reminderTime);
+      this.stateService.presenceMode.set(settings.presenceMode);
       this.stateService.onboarded.set(settings.onboarded);
       this.stateService.settingsReady.set(true);
       this.stateService.clockFormat.set(settings.clockFormat);

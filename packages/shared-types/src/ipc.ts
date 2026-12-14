@@ -33,7 +33,8 @@ import type { RescueView } from './rescue';
 import type { InsightsRequest, InsightsSummary } from './insights';
 import type { MaterialDocument } from './material';
 import type { ListMoodsRequest, MoodEntry, SaveMoodRequest } from './mood';
-import type { AppSettings, ClockFormat, Locale, ThemePreference } from './settings';
+import type { AppSettings, ClockFormat, Locale, PresenceMode, ThemePreference } from './settings';
+import type { PresenceLog } from './presence';
 import type { ResumeCardView } from './resume';
 import type { LearningSession, SessionProgress } from './session';
 import type { LearningState } from './state';
@@ -108,6 +109,8 @@ export const IPC_CHANNELS = {
   setReminderTime: 'focusloop:settings:set-reminder-time',
   setOnboarded: 'focusloop:settings:set-onboarded',
   setClockFormat: 'focusloop:settings:set-clock-format',
+  setPresenceMode: 'focusloop:settings:set-presence-mode',
+  getPresenceLog: 'focusloop:presence:log',
   getModelSettings: 'focusloop:model:settings',
   getLlmSettings: 'focusloop:llm:settings',
   saveLlmProvider: 'focusloop:llm:save-provider',
@@ -363,6 +366,10 @@ export interface SetClockFormatRequest {
   readonly clockFormat: ClockFormat;
 }
 
+export interface SetPresenceModeRequest {
+  readonly presenceMode: PresenceMode;
+}
+
 /**
  * Where the learner's data is. Both paths are the main process's answer, not the renderer's guess:
  * `directory` is `app.getPath('userData')` and `databasePath` is the file the store actually opened,
@@ -501,6 +508,16 @@ export interface FocusLoopApi {
   setReminderTime(request: SetReminderTimeRequest): Promise<AppSettings>;
   setOnboarded(request: SetOnboardedRequest): Promise<AppSettings>;
   setClockFormat(request: SetClockFormatRequest): Promise<AppSettings>;
+  setPresenceMode(request: SetPresenceModeRequest): Promise<AppSettings>;
+  /**
+   * The presence experiment's own measurements: per-session foreground ratios and the resume
+   * notification counters.
+   *
+   * Local like everything else, and an instrument rather than a feature: nothing here leaves the
+   * machine, and nothing on any screen depends on it. The learner who wants the numbers can read
+   * them; the learner who does not is never shown them.
+   */
+  getPresenceLog(): Promise<PresenceLog>;
 
   /** Runtime identity and non-secret provider configuration. */
   getModelSettings(): Promise<ModelSettings>;

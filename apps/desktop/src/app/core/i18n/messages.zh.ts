@@ -29,6 +29,9 @@ export const zh: Record<MessageKey, string> = {
   'settings.clock24': '24 小时制',
   'settings.clock12': '12 小时制',
   'settings.materialHint': '在学习步骤旁显示原始材料。',
+  'settings.presence': '后台陪伴模式',
+  'settings.presenceHint':
+    '关闭窗口时只隐藏不退出，学习状态继续记录；被打断时用系统通知带你回到原来的位置。默认关闭。',
   'settings.reminder': '每日提醒',
   'settings.reminderHint': '在你选的时间提醒你开始学习，会话进行中不会打扰。',
   'settings.reminderBlocked': 'FocusLoop 的通知被关闭了，提醒无法弹出。',

@@ -20,6 +20,15 @@ export interface EventEngine {
 export interface EventRouter extends EventEngine {
   /** Tells every window about a response the caller already has — a tick, or one built by hand. */
   publish(response: DispatchEventResponse): void;
+  /**
+   * Observes everything the windows are told, *after* they have been told it.
+   *
+   * For surfaces that live outside the windows — today the tray and the resume notification. The
+   * observer is last on purpose: the windows have already been served by the time an observer runs,
+   * so one that throws is reported rather than propagated, the same contract the sensors hold.
+   * Returns an unsubscribe function.
+   */
+  onPublish(observer: (response: DispatchEventResponse) => void): () => void;
 }
 
 /** Tells one window what the engine just did. */
@@ -50,10 +59,24 @@ export function createEventRouter(
   engine: EventEngine,
   windows: () => readonly BrowserWindow[],
 ): EventRouter {
+  const observers = new Set<(response: DispatchEventResponse) => void>();
+
   function publish(response: DispatchEventResponse): void {
     for (const window of windows()) {
       if (window.isDestroyed()) continue;
       pushEvent(window.webContents, response);
+    }
+    /*
+     * Reported, never thrown: the windows have already been served, and an outside surface that
+     * could not do its work — a tray that will not build, a notification the platform refuses —
+     * is not a reason to take the event back.
+     */
+    for (const observer of observers) {
+      try {
+        observer(response);
+      } catch (error) {
+        console.error('FocusLoop could not tell an outside surface what just happened:', error);
+      }
     }
   }
 
@@ -65,5 +88,11 @@ export function createEventRouter(
       return response;
     },
     publish,
+    onPublish: (observer) => {
+      observers.add(observer);
+      return () => {
+        observers.delete(observer);
+      };
+    },
   };
 }

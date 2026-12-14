@@ -3,8 +3,10 @@ import {
   ANSWER_SOURCE_EXTENSIONS,
   IPC_CHANNELS,
   BRIDGE_PROTOCOL_VERSION,
+  emptyPresenceLog,
   type AnswerSourceResponse,
   type DispatchEventResponse,
+  type PresenceLog,
 } from '@focusloop/shared-types';
 import type { FocusLoopService } from '../service';
 import type { EventRouter } from '../event-router';
@@ -35,6 +37,7 @@ import {
   parseSetReminderEnabled,
   parseSetReminderTime,
   parseSetClockFormat,
+  parseSetPresenceMode,
   parseSaveProvider,
   parseProviderId,
   parseSelectModel,
@@ -61,7 +64,11 @@ function defineHandler<TPayload, TResult>(
 }
 
 /** The complete, closed list of what the renderer may ask for. */
-export function createHandlers(service: FocusLoopService, router: EventRouter) {
+export function createHandlers(
+  service: FocusLoopService,
+  router: EventRouter,
+  presence: PresenceLogSource = { log: () => emptyPresenceLog() },
+) {
   const { engine } = service;
   const bridgeInfo = () =>
     service.bridge === null
@@ -327,6 +334,22 @@ export function createHandlers(service: FocusLoopService, router: EventRouter) {
       parse: parseSetClockFormat,
       handle: (request) => engine.setClockFormat(request.clockFormat),
     }),
+    defineHandler({
+      channel: IPC_CHANNELS.setPresenceMode,
+      parse: parseSetPresenceMode,
+      handle: (request) => engine.setPresenceMode(request.presenceMode),
+    }),
+    /*
+     * The experiment's own readout. The sampler and the notification counters live in the main
+     * process, not in the engine, so they reach the renderer through the same closed channel list
+     * as everything else — the default is the empty log, which keeps every existing caller and
+     * test honest when no presence machinery is running.
+     */
+    defineHandler({
+      channel: IPC_CHANNELS.getPresenceLog,
+      parse: parseNoArgs,
+      handle: () => presence.log(),
+    }),
     /*
      * The model key (#255), which goes to the service rather than the engine: it is a file the app
      * keeps, and swapping the provider is a wiring concern. The engine is told the *result* through
@@ -544,8 +567,17 @@ function extensionsFor(kind: 'document' | 'image'): string[] {
   return ANSWER_SOURCE_EXTENSIONS[kind].map((extension) => extension.replace(/^\./, ''));
 }
 
-export function registerIpcHandlers(service: FocusLoopService, router: EventRouter): () => void {
-  const handlers = createHandlers(service, router);
+/** Where the presence log is read from, so the handler list stays closed over one seam. */
+export interface PresenceLogSource {
+  log(): PresenceLog;
+}
+
+export function registerIpcHandlers(
+  service: FocusLoopService,
+  router: EventRouter,
+  presence?: PresenceLogSource,
+): () => void {
+  const handlers = createHandlers(service, router, presence);
 
   for (const handler of handlers) {
     ipcMain.handle(handler.channel, async (event, rawPayload) => {

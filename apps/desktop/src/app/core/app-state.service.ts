@@ -5,6 +5,7 @@ import {
   DEFAULT_INSIGHT_RANGE,
   DEFAULT_LOCALE,
   DEFAULT_ONBOARDED,
+  DEFAULT_PRESENCE_MODE,
   DEFAULT_REMINDER_ENABLED,
   DEFAULT_REMINDER_TIME,
   DEFAULT_SHOW_MATERIAL_TEXT,
@@ -35,6 +36,7 @@ import type {
   MaterialDocument,
   ModelSettings,
   LlmSettings,
+  PresenceMode,
   SaveProviderRequest,
   ActiveModelSelection,
   TestModelResult,
@@ -247,6 +249,13 @@ export class AppStateService {
   /** The daily study reminder, and the local time it fires. `HH:MM`, 24-hour. */
   readonly reminderEnabled = signal<boolean>(DEFAULT_REMINDER_ENABLED);
   readonly reminderTime = signal<string>(DEFAULT_REMINDER_TIME);
+  /**
+   * What closing the window means while a session runs.
+   *
+   * A companion preference, read from the store like the rest: the default keeps the window the
+   * whole surface, and `tray` makes a close a hide with the watching intact behind it.
+   */
+  readonly presenceMode = signal<PresenceMode>(DEFAULT_PRESENCE_MODE);
   /** Whether the first-run questionnaire has been answered, so it is offered once. */
   readonly onboarded = signal<boolean>(DEFAULT_ONBOARDED);
   /**
@@ -367,6 +376,7 @@ export class AppStateService {
         ambientSound: DEFAULT_AMBIENT_SOUND,
         reminderEnabled: DEFAULT_REMINDER_ENABLED,
         reminderTime: DEFAULT_REMINDER_TIME,
+        presenceMode: DEFAULT_PRESENCE_MODE,
         onboarded: DEFAULT_ONBOARDED,
         clockFormat: DEFAULT_CLOCK_FORMAT,
       };
@@ -434,6 +444,14 @@ export class AppStateService {
     await this.run(async () => {
       const settings = await this.api.setClockFormat({ clockFormat });
       this.clockFormat.set(settings.clockFormat);
+    });
+  }
+
+  async setPresenceMode(presenceMode: PresenceMode): Promise<void> {
+    await this.run(async () => {
+      const settings = await this.api.setPresenceMode({ presenceMode });
+      // The store is the authority; reflect what it actually kept.
+      this.presenceMode.set(settings.presenceMode);
     });
   }
 

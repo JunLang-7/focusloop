@@ -135,6 +135,46 @@ describe('the event router', () => {
     expect(late.send).toHaveBeenCalledTimes(1);
   });
 
+  it('tells an outside surface after the windows, and only while it subscribes', () => {
+    const window = fakeWindow();
+    const seen: string[] = [];
+    const router = createEventRouter(engineFor([]), () => [window.window]);
+
+    const unsubscribe = router.onPublish((delivered) => {
+      seen.push(delivered.state);
+    });
+    router.publish(response('READY'));
+    router.dispatch({
+      sessionId: 'session-1',
+      type: 'TAB_LEFT',
+      source: 'extension',
+      payload: {},
+      at: '2026-01-01T00:00:00.000Z',
+    } as never);
+    unsubscribe();
+    router.publish(response('FOCUSED'));
+
+    // Two deliveries observed, one per publish and dispatch, and nothing after unsubscribing.
+    expect(seen).toEqual(['READY', 'INTERRUPTED']);
+    expect(window.send).toHaveBeenCalledTimes(3);
+  });
+
+  it('keeps delivering to the windows when an outside surface throws', () => {
+    const window = fakeWindow();
+    const router = createEventRouter(engineFor([]), () => [window.window]);
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    router.onPublish(() => {
+      throw new Error('a tray that could not build');
+    });
+
+    router.publish(response('READY'));
+
+    // The windows were served before the observer ever ran, and the failure is reported once.
+    expect(window.send).toHaveBeenCalledTimes(1);
+    expect(error).toHaveBeenCalledTimes(1);
+    error.mockRestore();
+  });
+
   it('leaves the session read to the engine it wraps', () => {
     const router = createEventRouter(engineFor([]), () => []);
     expect(router.getCurrentSession()).toEqual({ session: { id: 'session-1' } });

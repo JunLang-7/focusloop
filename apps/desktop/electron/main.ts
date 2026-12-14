@@ -7,6 +7,9 @@ import { broadcastTick, registerIpcHandlers } from './ipc/handlers';
 import { createSystemReminder } from './reminders/system-reminder';
 import { createEventRouter } from './event-router';
 import { createService, startBridge } from './service';
+import { createPresenceController } from './presence';
+import { createPresenceSampler } from './presence-sampler';
+import { appIconPath } from './app-icon';
 import {
   distractionSensorEnabled,
   startDistractionSensor,
@@ -89,18 +92,60 @@ async function bootstrap(): Promise<void> {
    */
   const router = createEventRouter(service.engine, () => BrowserWindow.getAllWindows());
 
-  const disposeIpc = registerIpcHandlers(service, router);
+  /*
+   * The companion surfaces, and the sampler that measures whether they change anything (#254's
+   * sibling question: not "did the learner leave" but "did the app need to be seen").
+   *
+   * The controller reads the stored mode on every reconcile, so the preference takes effect within
+   * one tick and needs no restart. It observes what the router already publishes — the same
+   * responses every window sees, after they see them — because a resume card that exists while no
+   * window is visible is the one fact none of the window surfaces can act on.
+   */
+  const presence = createPresenceController({
+    windows: () => BrowserWindow.getAllWindows(),
+    settings: () => service.engine.getSettings(),
+    surface: () => surfaceWindow(BrowserWindow.getAllWindows()),
+    iconPath: appIconPath({
+      isPackaged: app.isPackaged,
+      resourcesPath: process.resourcesPath,
+      appPath: app.getAppPath(),
+    }),
+  });
+  const presenceSampler = createPresenceSampler({
+    store: service.store,
+    now: () => new Date().toISOString(),
+  });
+  router.onPublish((response) => presence.handlePublish(response));
+  presence.reconcile();
+
+  const disposeIpc = registerIpcHandlers(service, router, {
+    log: () => ({
+      sessions: presenceSampler.log(),
+      ...presence.counts(),
+    }),
+  });
   await startBridge(service, router);
 
   const isDev = isDevelopment();
   const devServerUrl = process.env['FOCUSLOOP_RENDERER_URL'];
 
-  await createMainWindow({
-    isDev,
-    rendererDirectory: RENDERER_DIRECTORY,
-    preloadPath: PRELOAD_PATH,
-    devServerUrl,
-  });
+  /*
+   * Every window the lifecycle opens is taught what closing means in the current mode. The window
+   * itself is created the same way either way; only the close is different, and the controller
+   * re-reads the mode on every close so a mid-session preference change is obeyed immediately.
+   */
+  const openMainWindow = async (): Promise<BrowserWindow> => {
+    const window = await createMainWindow({
+      isDev,
+      rendererDirectory: RENDERER_DIRECTORY,
+      preloadPath: PRELOAD_PATH,
+      devServerUrl,
+    });
+    presence.installOn(window);
+    return window;
+  };
+
+  await openMainWindow();
 
   /*
    * The app's own source of distraction, on top of the extension's (#254).
@@ -146,6 +191,15 @@ async function bootstrap(): Promise<void> {
      */
     sensor.sample();
     void systemReminder.reconcile();
+    presence.reconcile();
+    /*
+     * The foreground sample rides the same heartbeat, and measures the companion's own question:
+     * how much of a running session needed this window in front at all.
+     */
+    presenceSampler.sample(
+      service.engine.getCurrentSession()?.session.id ?? null,
+      BrowserWindow.getAllWindows().some((window) => !window.isDestroyed() && window.isFocused()),
+    );
     broadcastTick(service, router);
   }, TICK_INTERVAL_MS);
   ticker.unref();
@@ -153,6 +207,8 @@ async function bootstrap(): Promise<void> {
   app.on('window-all-closed', () => {
     clearInterval(ticker);
     sensor.dispose();
+    presence.dispose();
+    presenceSampler.dispose();
     disposeIpc();
     service.dispose();
     if (process.platform !== 'darwin') app.quit();
@@ -160,12 +216,7 @@ async function bootstrap(): Promise<void> {
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
-      void createMainWindow({
-        isDev,
-        rendererDirectory: RENDERER_DIRECTORY,
-        preloadPath: PRELOAD_PATH,
-        devServerUrl,
-      });
+      void openMainWindow();
     }
   });
 }

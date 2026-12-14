@@ -31,6 +31,9 @@ const en = {
   'settings.clock24': '24-hour',
   'settings.clock12': '12-hour',
   'settings.materialHint': 'Show the original material alongside your learning steps.',
+  'settings.presence': 'Keep watching in the background',
+  'settings.presenceHint':
+    'Closing the window hides it instead of ending the run, and a system notification can bring you back to where you were. Off by default.',
   'settings.reminder': 'Daily reminder',
   'settings.reminderHint': 'A nudge to start, at a time you choose. Never inside a session.',
   'settings.reminderBlocked':

@@ -123,6 +123,23 @@ import { I18nService, LOCALE_LABELS } from '../core/i18n/i18n.service';
       </section>
       <section class="general__row">
         <div>
+          <h2 id="presence-title">{{ t('settings.presence') }}</h2>
+          <p>{{ t('settings.presenceHint') }}</p>
+        </div>
+        <button
+          type="button"
+          class="settings-switch"
+          role="switch"
+          data-testid="presence-toggle"
+          [attr.aria-labelledby]="'presence-title'"
+          [attr.aria-checked]="state.presenceMode() === 'tray'"
+          (click)="togglePresence()"
+        >
+          <span></span>
+        </button>
+      </section>
+      <section class="general__row">
+        <div>
           <h2 id="reminder-title">{{ t('settings.reminder') }}</h2>
           <p>{{ t('settings.reminderHint') }}</p>
           @if (state.reminderEnabled() && reminder.permission() !== 'granted') {
@@ -196,6 +213,9 @@ export class GeneralSettingsComponent {
   }
   protected toggleReminder(): void {
     void this.state.setReminderEnabled(!this.state.reminderEnabled());
+  }
+  protected togglePresence(): void {
+    void this.state.setPresenceMode(this.state.presenceMode() === 'tray' ? 'window' : 'tray');
   }
   protected allowNotifications(): void {
     void this.reminder.requestPermission();

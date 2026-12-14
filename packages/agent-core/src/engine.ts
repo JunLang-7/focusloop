@@ -101,6 +101,7 @@ import {
   coerceAmbientSound,
   coerceClockFormat,
   coerceOnboarded,
+  coercePresenceMode,
   coerceReminderEnabled,
   coerceReminderTime,
   coerceShowMaterialText,
@@ -112,6 +113,7 @@ import type {
   ClockFormat,
   Locale,
   MoodEntry,
+  PresenceMode,
   SaveMoodRequest,
 } from '@focusloop/shared-types';
 import {
@@ -189,6 +191,9 @@ export const AMBIENT_SOUND_KEY = 'ambient-sound';
 
 /** The `app_meta` key the 12h/24h clock preference is stored under. */
 export const CLOCK_FORMAT_KEY = 'clock-format';
+
+/** The `app_meta` key the companion-presence preference is stored under. */
+export const PRESENCE_MODE_KEY = 'presence-mode';
 
 /** The `app_meta` keys the daily reminder is stored under. */
 export const REMINDER_ENABLED_KEY = 'reminder-enabled';
@@ -2294,6 +2299,7 @@ export class FocusLoopEngine {
       clockFormat: coerceClockFormat(this.store.getMeta(CLOCK_FORMAT_KEY)),
       reminderEnabled: coerceReminderEnabled(this.store.getMeta(REMINDER_ENABLED_KEY)),
       reminderTime: coerceReminderTime(this.store.getMeta(REMINDER_TIME_KEY)),
+      presenceMode: coercePresenceMode(this.store.getMeta(PRESENCE_MODE_KEY)),
       onboarded: coerceOnboarded(this.store.getMeta(ONBOARDED_KEY)),
     };
   }
@@ -2335,6 +2341,11 @@ export class FocusLoopEngine {
 
   setClockFormat(clockFormat: ClockFormat): AppSettings {
     this.store.setMeta(CLOCK_FORMAT_KEY, clockFormat);
+    return this.getSettings();
+  }
+
+  setPresenceMode(presenceMode: PresenceMode): AppSettings {
+    this.store.setMeta(PRESENCE_MODE_KEY, presenceMode);
     return this.getSettings();
   }
 
