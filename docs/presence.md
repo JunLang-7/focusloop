@@ -137,8 +137,8 @@ Preference, not evidence — left for the learner or a later change:
   closing is still the end in `window` mode; a visible window answers the card itself so the
   notification stays quiet; the readout panel reports the measurement and the shortcut is
   registered _with the OS_ (`globalShortcut.isRegistered`), not merely believed to be.
-- This spec, `distraction-sensor` and `window-bounds` read OS-level window state, so the quiet
-  runner (`pnpm e2e:quiet`) skips them; the full `pnpm e2e` covers them.
+- This spec, `distraction-sensor` and `window-bounds` read OS-level window state, so a run that
+  keeps the window off the screen has to skip them; the full `pnpm e2e` run covers them.
 
 ## Known neighbours, unchanged
 
