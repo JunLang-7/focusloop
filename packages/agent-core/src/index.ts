@@ -18,6 +18,7 @@ export * from './dashboard';
 export * from './insights';
 export * from './proposal';
 export * from './adaptive-task';
+export * from './adaptive-apply';
 export * from './rescue-grounding';
 export * from './rescue-suggestion';
 export * from './reflection';
