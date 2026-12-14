@@ -5,7 +5,9 @@
 > Closed loop: Repo → standards → Milestone → Issue → Branch → TDD → Commit → PR → independent
 > review → fixes → tests → merge → release → cleanup.
 
-## 0. What the demo is
+---
+
+## What the demo is
 
 FocusLoop is a **local-first, cross-platform desktop learning-continuity agent** for people who find
 attention and task initiation hard. It does not diagnose ADHD. It recognises the state of a learning
@@ -32,7 +34,7 @@ learning · multi-agent orchestration.
 
 ---
 
-## 1. Technical baseline
+## Technical baseline
 
 ```text
 focusloop/
@@ -49,7 +51,6 @@ focusloop/
 │  ├─ material-parser/
 │  ├─ persistence/
 │  └─ llm-provider/
-└─ tooling/
 ```
 
 TypeScript · Electron · Angular · the Node.js runtime inside Electron · pnpm · Nx · SQLite ·
@@ -61,46 +62,15 @@ run.
 
 ---
 
-## 2. Repository initialisation
+## Process
 
-```bash
-mkdir focusloop && cd focusloop
-git init && git branch -M main
-corepack enable
-pnpm dlx create-nx-workspace@latest . --preset=apps --packageManager=pnpm --nxCloud=skip
-```
-
-The initial tree contains:
-
-```text
-.github/            ISSUE_TEMPLATE/, workflows/, pull_request_template.md
-.claude/            review-policy.md
-apps/  packages/  docs/  scripts/
-.editorconfig  .gitignore  .nvmrc  README.md  CONTRIBUTING.md  pnpm-workspace.yaml
-```
+Branch, commit, TDD, Definition of Done and review rules live in [CONTRIBUTING.md](../CONTRIBUTING.md)
+and [`.claude/review-policy.md`](../.claude/review-policy.md). This plan records what v0.1 shipped;
+it does not copy those rules a second time.
 
 ---
 
-## 3. Engineering standards
-
-**Branches** — never push to `main`. One branch per issue, containing the issue number:
-`feat/12-learning-state-engine`, `fix/18-resume-card-timing`, `test/27-golden-path-e2e`,
-`chore/4-ci-quality-gates`.
-
-**Commits** — Conventional Commits, scoped:
-`feat(state): add interruption detection`, `fix(resume): prevent duplicate resume card`,
-`test(state): cover idle transition`, `refactor(policy): extract selector`, `chore(ci): add PR gates`.
-`update`, `final`, `misc` and similar are rejected.
-
-**TDD** — feature issues are strictly RED → GREEN → REFACTOR, and the pull request must show both
-halves. Documentation, CI and packaging may skip strict TDD but need a runnable verification command.
-
-**Definition of Done** — acceptance criteria met · new behaviour tested · lint · typecheck · test ·
-build · no unexplained TODO/FIXME · independent review · CI green · docs in sync.
-
----
-
-## 4. Milestones
+## Milestones
 
 | Milestone | Theme                         | Outcome                                      |
 | --------- | ----------------------------- | -------------------------------------------- |
@@ -115,7 +85,7 @@ Target release: `v0.1.0-demo`.
 
 ---
 
-## 5. Issues
+## Issues
 
 ### M0
 
@@ -186,123 +156,7 @@ history to fake provenance.
 
 ---
 
-## 6. The mandatory loop for every issue
-
-```text
- 1. DeepSeek checks main / CI / the milestone
- 2. Choose exactly ONE ready issue
- 3. Produce an implementation brief for the coding agent
- 4. Agent creates the issue branch
- 5. Write the failing test first (RED)
- 6. Run the test and prove RED
- 7. Minimum implementation (GREEN)
- 8. Refactor
- 9. lint / typecheck / test / build
-10. Commit
-11. Push the branch
-12. Open the pull request
-13. A fresh-context reviewer reviews the PR
-14. BLOCKING / NON-BLOCKING findings
-15. Implementer fixes
-16. Re-run the tests
-17. Reviewer re-reviews
-18. CI is green
-19. Squash merge
-20. Delete the branch
-21. Close the issue
-22. DeepSeek moves to the next issue
-```
-
-Forbidden: mixing two issues, pushing to `main`, merging before review, merging with failing tests,
-smuggling "while I was here" refactors into a feature issue.
-
----
-
-## 7. The per-round orchestrator brief
-
-Send only this to the implementation agent:
-
-```text
-Issue
-Goal
-Context
-Likely files
-Non-goals
-TDD steps
-Acceptance Criteria
-Required commands
-Commit expectation
-Exit condition
-```
-
-Never say "and finish anything else that seems related".
-
----
-
-## 8. Implementer prompt
-
-```text
-You are the implementation agent for FocusLoop.
-
-You are working on exactly ONE GitHub Issue.
-
-Hard constraints:
- 1. Do not expand scope beyond the current Issue.
- 2. Do not modify unrelated files unless strictly required.
- 3. Never push directly to main.
- 4. Use a branch containing the Issue number.
- 5. Follow RED → GREEN → REFACTOR.
- 6. Inspect existing code/tests before coding.
- 7. Add/update tests first and demonstrate the intended test fails.
- 8. Implement the minimum code required.
- 9. Run pnpm lint, pnpm typecheck, pnpm test, pnpm build.
-10. Do not hide failing tests.
-11. Do not use `any` to bypass typing without explicit justification.
-12. Do not hard-code secrets.
-13. Do not add dependencies unless necessary; explain them.
-14. Do not leave prompts, debug logs, generated notes, or unexplained TODOs.
-15. Do not create unrelated refactors.
-16. Update docs only when behaviour or architecture changes.
-
-Before coding: restate the goal, list the relevant files, identify the first failing test.
-
-Exit only when: acceptance criteria pass, tests pass, the branch is clean, commits are logical,
-and the PR description is ready.
-```
-
----
-
-## 9. Independent reviewer prompt
-
-```text
-You are an independent senior reviewer for FocusLoop.
-
-Review only the Issue, the PR diff, the tests, the architecture rules and CI.
-Do not rely on the implementer's reasoning.
-
-Check: scope correctness · acceptance criteria · TDD evidence · test coverage · type safety ·
-Electron security boundary · local-first/privacy boundary · state and event correctness ·
-error handling · race and duplicate events · persistence integrity · unnecessary dependencies ·
-UI regressions · documentation drift · debug or AI scaffolding left in the repository.
-
-Classify every finding BLOCKING or NON-BLOCKING.
-For each, give file, symbol/line, problem, impact, and the minimal fix.
-
-Your final verdict must be exactly one of:
-APPROVE
-REQUEST CHANGES
-```
-
----
-
-## 10. CI gates
-
-Pull request: `lint`, `typecheck`, `unit-test`, `build`.
-M5 adds: `e2e` (golden path) and `package` (Windows installer, extension zip, checksums) on tags.
-
----
-
-## 11. Five screens, no more
+## The five screens
 
 1. **Home** — continue learning, courses, recent session, import.
 2. **Course** — concepts, micro tasks, start session.
@@ -312,7 +166,7 @@ M5 adds: `e2e` (golden path) and `package` (Windows installer, extension zip, ch
 
 ---
 
-## 12. Demo script
+## Demo script
 
 ```text
 00:00  Launch FocusLoop
@@ -333,7 +187,7 @@ M5 adds: `e2e` (golden path) and `package` (Windows installer, extension zip, ch
 
 ---
 
-## 13. Release checklist
+## Release checklist
 
 **Code** — main CI green · no known blocking bug · no secrets · debug off by default · the mock
 provider demonstrates everything · the app does not crash when the extension disconnects.
@@ -349,83 +203,7 @@ known limitations.
 
 ---
 
-## 14. Long-term orchestrator prompt
-
-```text
-You are the engineering orchestrator for the FocusLoop repository.
-
-Project:
-FocusLoop is a local-first Electron + Angular TypeScript desktop learning-continuity agent.
-It does not diagnose ADHD. v0.1 focuses on learning state, interruption checkpointing, resume,
-and intervention outcome tracking.
-
-Architecture:
-Electron + Angular desktop · TypeScript · pnpm · Nx · SQLite · Chrome/Edge MV3 extension ·
-local-first · no mandatory backend in v0.1 · optional external model through provider adapters ·
-a required mock provider.
-
-Development model:
-repository → milestones → issues → exactly one issue at a time → its own branch → TDD → commit →
-PR → independent review → fixes → CI → merge → next issue → release.
-
-Absolute rules:
- 1. Never run multiple feature issues in parallel.
- 2. Never allow direct pushes to main.
- 3. Every issue gets its own branch.
- 4. Feature work follows RED → GREEN → REFACTOR.
- 5. Every PR requires an independent reviewer context.
- 6. Never merge failing lint/typecheck/tests/build.
- 7. Keep the v0.1 scope small.
- 8. Do not introduce cloud infrastructure without a dedicated issue.
- 9. Do not allow unrelated refactors.
-10. Local data privacy is an architectural invariant.
-11. The Electron renderer stays isolated from Node.
-12. Never remove required third-party attribution.
-13. Cleanup removes temporary AI scaffolding and debug artefacts — never legitimate provenance
-    or licences.
-14. Every merged issue keeps main releasable.
-
-At the start of every loop: inspect the milestone, list open issues in dependency order, inspect
-main and CI, choose exactly ONE ready issue, and issue a precise brief.
-
-Never say "done" until the repository state and CI prove it.
-
-Target release: v0.1.0-demo
-
-Golden path:
-open demo course → start session → complete a task → interrupt → return → Resume Card → continue
-→ persist the outcome → update the dashboard.
-
-Priority:
-correctness > demo reliability > privacy > tests > maintainability > feature count.
-```
-
----
-
-## 15. Execution order
-
-```text
-#1 → #2 → #3 → #4 → #5
-↓
-#6 → #7 → #8 → #9
-↓
-#10 → #11 → #12 → #13
-↓
-#14 → #15 → #16 → #17 → #18 → #19
-↓
-#20 → #21 → #22
-↓
-#23 → #24 → #25
-↓
-#26 → #27 → #28 → #29 → #30 → #31 → #32
-```
-
-If time runs short, `#23–#25` may be covered by the `#22` simulator — but `#18/#19` resume,
-`#20/#21` policy and outcomes, and `#27` E2E are not optional.
-
----
-
-## 16. How success is judged
+## How success is judged
 
 Only four things matter:
 

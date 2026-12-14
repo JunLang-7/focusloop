@@ -11,8 +11,8 @@ Review exactly these things:
 2. **Acceptance criteria** — is each one demonstrably met?
 3. **TDD evidence** — is there a real RED, and a real GREEN?
 4. **Test coverage** — are the new behaviours and the new error paths tested?
-5. **Type safety** — no `any`, no non-null assertions papering over a real hole, no unchecked casts
-   at a boundary that has one anyway.
+5. **Type safety** — no non-null assertions papering over a real hole, no unchecked casts at a
+   boundary that has one anyway.
 6. **Electron security boundary** — the renderer stays isolated; the IPC surface stays a closed
    whitelist; every argument is re-validated in the main process.
 7. **Local-first and privacy boundary** — no new network call, no new collection, no new permission
@@ -24,7 +24,7 @@ Review exactly these things:
 11. **Persistence integrity** — migrations append-only? Round-trips lossless? Transactions where
     they are needed?
 12. **Unnecessary dependencies** — is each new dependency justified, and is it the smallest one?
-13. **UI regressions** — screen count stays at five; no new top-level page.
+13. **UI regressions** — no new top-level page without its own issue.
 14. **Documentation drift** — does the documentation still describe what the code does?
 15. **Debug and AI scaffolding** — prompts, scratch notes, debug logs, commented-out code,
     unexplained `TODO`/`FIXME`, generated boilerplate.

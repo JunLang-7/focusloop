@@ -95,6 +95,36 @@ export default tseslint.config(
   },
   {
     /*
+     * The pure domain packages take their clock and any randomness as arguments. Reading
+     * `Date.now()` or `Math.random()` inside one would make a decision depend on when or where it
+     * ran, which is the determinism the reducer and policy tests assert. The message names the
+     * replacement, so the fix lives in the error rather than in a document nobody re-reads.
+     */
+    files: [
+      'packages/learning-state/src/**/*.ts',
+      'packages/continuity/src/**/*.ts',
+      'packages/intervention-policy/src/**/*.ts',
+    ],
+    ignores: ['**/*.spec.ts'],
+    rules: {
+      'no-restricted-properties': [
+        'error',
+        {
+          object: 'Date',
+          property: 'now',
+          message:
+            'Inject the current time as an argument; a domain decision must not read the wall clock.',
+        },
+        {
+          object: 'Math',
+          property: 'random',
+          message: 'Inject the value as an argument; a domain decision must be deterministic.',
+        },
+      ],
+    },
+  },
+  {
+    /*
      * Two documentation rules, chosen because they are the two that pay here.
      *
      * An exported class states what it is for. Exported functions are deliberately not included:
