@@ -13,12 +13,15 @@ const registrations = new Map<string, () => void>();
 
 class FakeTray {
   static instances: FakeTray[] = [];
+  /** A desktop with no tray host refuses the constructor, which is what the controller must survive. */
+  static refuse = false;
   destroyed = false;
   tooltip = '';
   title = '';
   menu: { template: FakeMenuItem[] } | null = null;
 
   constructor(public icon: unknown) {
+    if (FakeTray.refuse) throw new Error('no tray host');
     FakeTray.instances.push(this);
   }
 
@@ -233,6 +236,7 @@ function createHarness(overrides?: {
 
 beforeEach(() => {
   FakeTray.instances = [];
+  FakeTray.refuse = false;
   FakeNotification.instances = [];
   FakeNotification.supported = true;
   quitCount = 0;
@@ -275,6 +279,27 @@ describe('the tray follows the stored mode', () => {
     controller.reconcile();
     expect(FakeTray.instances[0]?.destroyed).toBe(true);
     expect(controller.isActive()).toBe(false);
+  });
+
+  it('tries once on a desktop with no tray, instead of warning on every tick', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { controller, settings } = createHarness();
+    settings.presenceMode = 'tray';
+    FakeTray.refuse = true;
+    // The ticker calls this every five seconds; a desktop without a tray would otherwise log twice
+    // a minute for the life of the process.
+    for (let tick = 0; tick < 5; tick++) controller.reconcile();
+    expect(warn).toHaveBeenCalledTimes(1);
+    // The mode still holds: the window hides, only the icon is missing.
+    expect(controller.isActive()).toBe(true);
+
+    // A learner who switches away and back is asking again, and gets one more try.
+    settings.presenceMode = 'window';
+    controller.reconcile();
+    settings.presenceMode = 'tray';
+    controller.reconcile();
+    expect(warn).toHaveBeenCalledTimes(2);
+    warn.mockRestore();
   });
 
   it('quits from the tray menu, through the app, not through a window', () => {

@@ -98,6 +98,14 @@ export function createPresenceController(options: PresenceControllerOptions): Pr
   const now = options.now ?? (() => Date.now());
   const platform = options.platform ?? process.platform;
   let tray: Tray | null = null;
+  /*
+   * Set when the OS would not give us a tray at all — a Linux session with no appindicator host,
+   * say. Remembered rather than retried: the ticker calls `reconcile` every five seconds, and a
+   * desktop that has no tray now will not grow one, so retrying would be a warning in the log
+   * every five seconds for the life of the process. The mode still works without it — closing
+   * hides, the notification still knocks — so this is a missing affordance, not a failure.
+   */
+  let trayUnavailable = false;
   let disposed = false;
   /*
    * Set by `before-quit`, checked by the close interception: `app.quit()` closes windows too, and
@@ -237,16 +245,23 @@ export function createPresenceController(options: PresenceControllerOptions): Pr
     reconcile: () => {
       if (disposed) return;
       const mode = options.settings().presenceMode;
-      if (mode === 'tray' && tray === null) {
+      if (mode === 'tray' && tray === null && !trayUnavailable) {
         tray = buildTray();
         // A fresh tray has drawn nothing yet, so the status has to be rendered into it.
         rendered = null;
+        if (tray === null) trayUnavailable = true;
       }
       if (mode === 'window' && tray !== null) {
         tray.destroy();
         tray = null;
         rendered = null;
       }
+      /*
+       * Leaving the mode re-arms the attempt: a learner who switched away and back is asking for
+       * the surfaces again, and one try per deliberate return is not the spam the flag exists to
+       * prevent.
+       */
+      if (mode === 'window') trayUnavailable = false;
       if (tray === null) return;
       const signature = statusSignature();
       if (signature === rendered) return;
