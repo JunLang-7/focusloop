@@ -10,7 +10,11 @@ complete task adaptation or an application-level feature.
   `isAdaptiveTaskDraft(unknown)` shape validation.
 - `packages/agent-core/src/adaptive-task.ts`: deterministic `buildShrinkDraft(context)` and
   `matchesShrinkContext(draft, context)` for checking provenance against supplied context.
-- Package entry points export the contract and pure functions. Neither module depends on a
+- `packages/agent-core/src/adaptive-apply.ts`: `applyAdaptiveTaskDraft(input)` applies one confirmed
+  draft to the session's task list. It refuses another session, a non-current or missing task, a
+  moved fingerprint, or a source estimate that no longer matches; a replay is a noop, and a task
+  already at or below the proposal is never lengthened.
+- Package entry points export the contract and pure functions. None of these modules depends on a
   provider, store, clock, renderer or network.
 
 A draft identifies the source session/task/concept, records the original estimate, contains one
@@ -53,6 +57,10 @@ context, and it does not check the current session's lifecycle, source-task revi
 permissions or user consent. Model-produced drafts must not become trusted just by passing either
 function.
 
+`applyAdaptiveTaskDraft` is the first consumer that turns a confirmed draft into a session-scoped
+task list, but it is not persistence and not consent: it trusts the caller's session, current task
+and fingerprints, and returns the list for the caller to store.
+
 Two things it deliberately does not pin, so a caller does not read more into `true` than it says: it
 does not compare the draft's proposed `estimatedMinutes` (any value inside the contract's bounds and
 strictly shorter than the source passes, whether or not the builder would have chosen it), and it
@@ -67,16 +75,17 @@ of confirmation.
 
 ## Next slices
 
-1. Apply a confirmed draft atomically to **session-scoped** adaptive tasks, bound to live task/state
-   fingerprints, with idempotency and rollback. Never overwrite a shared course or another session.
-2. Learner preview/confirmation, decline handling, persisted task display and restart/resume restore.
-3. Split, modality change, plan reorder and targeted practice with their own validation and tests.
+1. Learner preview/confirmation, decline handling, persisted task display and restart/resume restore.
+2. Split, modality change, plan reorder and targeted practice with their own validation and tests.
+
+`applyAdaptiveTaskDraft` computes the session-scoped list; persisting its result is the first slice
+above, and the caller still owns authorization and persistence.
 
 Each slice closes only its sub-issue. The AG2 rescue slices now apply a confirmed draft for
 `MICRO_START` and `SIMPLIFY` (#171, #172): the engine proposes the rewrite through the confirmation
 envelope and serves it out of that proposal on every read, so the course is never written. That is
-narrower than the "session-scoped adaptive task" above — there is no persisted rewritten plan, no
-fingerprint binding and no restore step, because there is nothing to restore. Do not close #89 until
+narrower than `applyAdaptiveTaskDraft` above — there is no persisted rewritten plan, no fingerprint
+binding and no restore step, because there is nothing to restore. Do not close #89 until
 modality change, plan reorder and adaptive-practice persistence are implemented and verified.
 
 ## Verification
@@ -92,8 +101,8 @@ pnpm e2e
 ```
 
 New suites cover JSON round-trips, malformed/adversarial drafts, mandatory confirmation, strict
-budget reduction, grounding, Chinese/decimal boundaries, Unicode bounds, no mutation and private
-field projection. What compiles those specs is #140, not this slice: every `tsconfig.lib.json`
+budget reduction, grounding, Chinese/decimal boundaries, Unicode bounds, no mutation, private
+field projection, and the apply gate's session, task, fingerprint and source checks. What compiles those specs is #140, not this slice: every `tsconfig.lib.json`
 excludes `src/**/*.spec.ts` and ESLint here is not type-aware, so on a base branch without #140 a type
 error in these files is reported by neither `pnpm typecheck` nor `pnpm lint`. With #140 in the base
 branch, `pnpm verify:spec-types` covers them like every other project's.
