@@ -94,6 +94,7 @@ pnpm typecheck
 pnpm test
 pnpm build
 pnpm e2e                     # requires a desktop build first
+pnpm e2e:smoke               # the fast E2E loop; pnpm e2e before a push
 node scripts/verify-no-scaffolding.mjs
 ```
 
