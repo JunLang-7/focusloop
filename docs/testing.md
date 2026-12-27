@@ -7,7 +7,10 @@ pnpm test                                       # every unit test in the workspa
 pnpm typecheck                                  # production sources AND every project's specs
 pnpm verify:spec-types                          # pin spec coverage and reject virtual type faults
 pnpm --filter @focusloop/learning-state test    # one package
-pnpm --filter @focusloop/desktop-e2e run e2e    # the golden path, in the real app
+pnpm e2e                                        # every product assertion, in the real app
+pnpm e2e:smoke                                  # the smoke set (use while iterating)
+pnpm e2e:quiet                                  # every non-window assertion, window hidden
+pnpm e2e:quiet:smoke                            # fast path, window hidden
 pnpm verify:scaffolding                         # no scaffolding, debug leftovers or bare TODOs
 pnpm verify:workflows                           # pinned actions, stated permissions, timeouts
 pnpm verify:docs                                # the commands, packages and links the docs cite
@@ -29,6 +32,25 @@ It is a review aid, not a test: nothing asserts on the images.
 **not** run Playwright: `apps/desktop-e2e` has only an `e2e` target, so the E2E suite cannot be
 pulled into the unit run by accident. `pnpm e2e` is the slow loop — it builds the desktop app as a
 dependency, launches Electron and drives the real UI.
+
+### Running less of it, without watching it
+
+The suite is the complete product assertion, and that is what CI runs. It is not what every local
+change needs. The smoke set in `playwright.config.ts` covers one journey per surface (first run,
+home, a session, settings, the companion window); `pnpm e2e:smoke` runs only those. It is the loop
+to use while working, with `pnpm e2e` before a push.
+
+`pnpm e2e:quiet` runs the same suite with the window hidden: nothing appears in the Dock, the
+taskbar or Alt-Tab, and focus stays wherever the developer left it. That is what makes it safe to
+start in the background. The three specs that read OS-level window state — `presence`,
+`distraction-sensor` and `window-bounds` — need a window that was actually shown, so the quiet
+runner skips them; the full `pnpm e2e` still covers them. `pnpm e2e:quiet:smoke` combines both
+choices.
+
+The hidden mode is the harness setting `FOCUSLOOP_E2E_HIDDEN=1`, read by
+`apps/desktop/electron/window.ts`, the same shape as `FOCUSLOOP_DISTRACTION_SENSOR`. The smoke set
+is `FOCUSLOOP_E2E_SMOKE=1`, read by the Playwright config. `run-e2e.mjs` sets whichever ones the
+flags ask for, so the commands are identical on every platform; production never sets either.
 
 ## Test files are typechecked, not just executed
 
