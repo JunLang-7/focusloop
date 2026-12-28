@@ -86,6 +86,7 @@ try {
     process.exitCode = 1;
   } else {
     let phase = values['list-only'] ? 'discovery' : 'completion';
+    let rejection;
     try {
       if (values['list-only']) {
         const models = await fetchModelList({ providerId: values.provider, apiKey, baseUrl });
@@ -102,6 +103,25 @@ try {
           baseUrl,
           model,
           timeoutMs: 30_000,
+          async fetchImpl(url, init) {
+            const response = await fetch(url, init);
+            if (response.status === 400 || response.status === 402) {
+              const body = await response
+                .clone()
+                .text()
+                .catch(() => '');
+              if (
+                response.status === 400 &&
+                /unsupported[ _-]+model|model[ _-]+unsupported/i.test(body)
+              ) {
+                rejection = 'unsupported-model';
+              }
+              if (response.status === 402 && /balance|余额|insufficient[_ -]+funds/i.test(body)) {
+                rejection = 'insufficient-balance';
+              }
+            }
+            return response;
+          },
         });
         const result = await provider.complete({ prompt: 'Reply with OK.', maxTokens: 64 });
         writeResult({
@@ -137,7 +157,7 @@ try {
         ok: false,
         reason: error?.reason ?? 'bad-response',
         phase,
-        diagnostic: diagnostics.get(error?.message) ?? 'unclassified',
+        diagnostic: rejection ?? diagnostics.get(error?.message) ?? 'unclassified',
         ...(typeof status === 'number' ? { status } : {}),
       };
       writeResult(failure);

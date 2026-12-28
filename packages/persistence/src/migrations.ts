@@ -369,6 +369,18 @@ export const MIGRATIONS: readonly Migration[] = [
       CREATE INDEX IF NOT EXISTS idx_mood_entries_date ON mood_entries(date DESC);
     `,
   },
+  {
+    id: '0011-session-shrinks',
+    sql: `
+      CREATE TABLE session_shrinks (
+        id INTEGER PRIMARY KEY,
+        session_id TEXT NOT NULL REFERENCES learning_sessions(id) ON DELETE CASCADE,
+        fingerprint TEXT NOT NULL,
+        draft TEXT NOT NULL,
+        UNIQUE(session_id, fingerprint)
+      );
+    `,
+  },
 ];
 
 export function migrate(db: SqlDatabase): readonly string[] {

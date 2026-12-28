@@ -37,6 +37,9 @@ const api: FocusLoopApi = {
       payload.endSession(request.sessionId, request.reason),
     ),
   getCurrentSession: () => ipcRenderer.invoke(IPC_CHANNELS.getCurrentSession, payload.none()),
+  previewShrink: () => ipcRenderer.invoke(IPC_CHANNELS.previewShrink, payload.none()),
+  confirmShrink: (draft) =>
+    ipcRenderer.invoke(IPC_CHANNELS.confirmShrink, payload.confirmShrink(draft)),
   getSessionProgress: (sessionId) =>
     ipcRenderer.invoke(IPC_CHANNELS.getSessionProgress, payload.sessionId(sessionId)),
 

@@ -157,7 +157,11 @@ message naming it.
 | `DEEPSEEK_API_KEY`        | **yes**  | `/models` discovery, completion and streaming against the DeepSeek preset |
 | `OPENAI_COMPATA_API_KEY`  | no       | completion against a real OpenAI-compatible endpoint                      |
 | `OPENAI_COMPATA_BASE_URL` | no       | that endpoint's base URL                                                  |
-| `OPENAI_COMPATA_MODEL`    | no       | the model to probe there; defaults to the script's own                    |
+| `OPENAI_COMPATA_MODEL`    | no       | the model to probe there; required when the compatible probe runs         |
+
+Set the repository Actions variable `PAUSE_COMPATIBLE_SMOKE=true` to temporarily skip the optional
+compatible probe in scheduled, manual and release runs. The job summary records the skip. Delete the
+variable to resume testing with the saved credentials. DeepSeek remains required.
 
 The compatible probe is skipped when its credential is absent, because the project never claimed to
 ship a particular third-party endpoint — but the DeepSeek adapter is the documented default and must

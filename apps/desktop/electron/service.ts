@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { FocusLoopEngine } from '@focusloop/agent-core';
 import { openDatabase, FocusLoopStore } from '@focusloop/persistence';
 import type {
+  AdaptiveTaskDraft,
   DataInfo,
   DeleteDataResponse,
   ModelSettings,
@@ -27,6 +28,8 @@ export interface FocusLoopService {
   readonly store: FocusLoopStore;
   readonly databasePath: string;
   bridge: BridgeServerHandle | null;
+  previewShrink(): AdaptiveTaskDraft | null;
+  confirmShrink(draft: AdaptiveTaskDraft): boolean;
   dispose(): void;
   /**
    * Where the data is, read from Electron rather than assembled from a template.
@@ -223,6 +226,8 @@ export function createService(options: CreateServiceOptions = {}): FocusLoopServ
 
   const service: FocusLoopService = {
     engine,
+    previewShrink: () => engine.previewShrink(),
+    confirmShrink: (draft) => engine.confirmShrink(draft),
     store,
     databasePath,
     bridge: null,

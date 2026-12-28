@@ -1,4 +1,5 @@
 import type {
+  AdaptiveTaskDraft,
   Concept,
   Course,
   DomainMessageKey,
@@ -1266,6 +1267,22 @@ export class FocusLoopStore {
       .prepare('SELECT * FROM mood_entries ORDER BY date DESC LIMIT ?;')
       .all(Math.max(0, Math.floor(limit))) as SqlRow[];
     return rows.map(mapMoodEntry);
+  }
+
+  saveShrink(draft: AdaptiveTaskDraft, fingerprint: string): void {
+    this.db
+      .prepare('INSERT INTO session_shrinks (session_id, fingerprint, draft) VALUES (?, ?, ?)')
+      .run(draft.sessionId, fingerprint, JSON.stringify(draft));
+  }
+
+  listShrinks(sessionId: string) {
+    const rows = this.db
+      .prepare('SELECT fingerprint, draft FROM session_shrinks WHERE session_id = ? ORDER BY id')
+      .all(sessionId) as { fingerprint: string; draft: string }[];
+    return rows.map(({ fingerprint, draft }) => ({
+      fingerprint,
+      draft: parseJson<unknown>(draft, null),
+    }));
   }
 
   setMeta(key: string, value: string): void {
