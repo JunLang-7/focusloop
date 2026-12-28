@@ -89,7 +89,8 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, windows-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
+    # Keep check names stable for protection. Use the Intel pool during ARM64 shortages.
+    runs-on: ${{ matrix.os == 'macos-latest' && 'macos-15-intel' || matrix.os }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -127,7 +128,8 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
+    # Keep check names stable for protection. Use the Intel pool during ARM64 shortages.
+    runs-on: ${{ matrix.os == 'macos-latest' && 'macos-15-intel' || matrix.os }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -236,7 +238,11 @@ jobs:
       # compatible adapter is generic, so it should be proved against a real
       # endpoint when one is offered — but its absence must not block a run
       # that never claimed to ship that endpoint.
+      - name: Record paused compatible provider probe
+        if: vars.PAUSE_COMPATIBLE_SMOKE == 'true'
+        run: echo 'Compatible provider probe skipped by PAUSE_COMPATIBLE_SMOKE. DeepSeek checks remain active.' >> "$GITHUB_STEP_SUMMARY"
       - name: Complete against the compatible provider
+        if: vars.PAUSE_COMPATIBLE_SMOKE != 'true'
         shell: bash
         env:
           OPENAI_COMPATA_API_KEY: ${{ secrets.OPENAI_COMPATA_API_KEY }}
