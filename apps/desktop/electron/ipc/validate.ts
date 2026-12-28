@@ -6,6 +6,8 @@ import {
   isInsightRange,
   isLocale,
   isMoodValue,
+  isPresenceMode,
+  isPresenceShortcut,
   isReminderTime,
   MOOD_NOTE_MAX_CHARACTERS,
   isStuckReason,
@@ -39,6 +41,7 @@ import {
   type SetReminderTimeRequest,
   type SetClockFormatRequest,
   type SetLocaleRequest,
+  type SetPresenceModeRequest,
   parseProviderConfig,
   parseProviderConnection,
   type DiscoverModelsRequest,
@@ -375,6 +378,28 @@ export function parseSetClockFormat(channel: string, value: unknown): SetClockFo
   const clockFormat = asString(channel, record, 'clockFormat');
   if (!isClockFormat(clockFormat)) fail(channel, `unsupported clock format "${clockFormat}"`);
   return { clockFormat };
+}
+
+/**
+ * The presence mode, checked against the closed set: a renderer that sends "menu" has a bug, and
+ * reading it as `window` would hide that bug behind a preference that looks like it worked.
+ */
+export function parseSetPresenceMode(channel: string, value: unknown): SetPresenceModeRequest {
+  const record = asRecord(channel, value);
+  const presenceMode = asString(channel, record, 'presenceMode');
+  if (!isPresenceMode(presenceMode)) fail(channel, `unsupported presence mode "${presenceMode}"`);
+  const { presenceShortcut, presenceMuted } = record;
+  if (presenceShortcut !== undefined && !isPresenceShortcut(presenceShortcut)) {
+    fail(channel, 'unsupported presence shortcut');
+  }
+  if (presenceMuted !== undefined && typeof presenceMuted !== 'boolean') {
+    fail(channel, 'presenceMuted must be a boolean');
+  }
+  return {
+    presenceMode,
+    ...(presenceShortcut !== undefined && { presenceShortcut }),
+    ...(presenceMuted !== undefined && { presenceMuted }),
+  };
 }
 
 /** The history window: a count of days, bounded so a caller cannot ask the store for everything. */

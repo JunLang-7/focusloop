@@ -105,6 +105,9 @@ import {
   coerceAmbientSound,
   coerceClockFormat,
   coerceOnboarded,
+  coercePresenceMode,
+  isPresenceMode,
+  isPresenceShortcut,
   coerceReminderEnabled,
   coerceReminderTime,
   coerceShowMaterialText,
@@ -116,6 +119,7 @@ import type {
   ClockFormat,
   Locale,
   MoodEntry,
+  PresenceMode,
   SaveMoodRequest,
 } from '@focusloop/shared-types';
 import {
@@ -193,6 +197,11 @@ export const AMBIENT_SOUND_KEY = 'ambient-sound';
 
 /** The `app_meta` key the 12h/24h clock preference is stored under. */
 export const CLOCK_FORMAT_KEY = 'clock-format';
+
+/** The `app_meta` key the companion-presence preference is stored under. */
+export const PRESENCE_MODE_KEY = 'presence-mode';
+export const PRESENCE_SHORTCUT_KEY = 'presence-shortcut';
+export const PRESENCE_MUTED_KEY = 'presence-muted';
 
 /** The `app_meta` keys the daily reminder is stored under. */
 export const REMINDER_ENABLED_KEY = 'reminder-enabled';
@@ -2367,6 +2376,7 @@ export class FocusLoopEngine {
   // ---------------------------------------------------------------- settings
 
   getSettings(): AppSettings {
+    const shortcut = this.store.getMeta(PRESENCE_SHORTCUT_KEY);
     return {
       locale: coerceLocale(this.store.getMeta(LOCALE_KEY)),
       theme: coerceTheme(this.store.getMeta(THEME_KEY)),
@@ -2375,6 +2385,9 @@ export class FocusLoopEngine {
       clockFormat: coerceClockFormat(this.store.getMeta(CLOCK_FORMAT_KEY)),
       reminderEnabled: coerceReminderEnabled(this.store.getMeta(REMINDER_ENABLED_KEY)),
       reminderTime: coerceReminderTime(this.store.getMeta(REMINDER_TIME_KEY)),
+      presenceMode: coercePresenceMode(this.store.getMeta(PRESENCE_MODE_KEY)),
+      presenceShortcut: isPresenceShortcut(shortcut) ? shortcut : '',
+      presenceMuted: this.store.getMeta(PRESENCE_MUTED_KEY) === '1',
       onboarded: coerceOnboarded(this.store.getMeta(ONBOARDED_KEY)),
     };
   }
@@ -2416,6 +2429,25 @@ export class FocusLoopEngine {
 
   setClockFormat(clockFormat: ClockFormat): AppSettings {
     this.store.setMeta(CLOCK_FORMAT_KEY, clockFormat);
+    return this.getSettings();
+  }
+
+  setPresenceMode(
+    presenceMode: PresenceMode,
+    presenceShortcut?: string,
+    presenceMuted?: boolean,
+  ): AppSettings {
+    if (!isPresenceMode(presenceMode)) throw new Error('Unsupported presence mode');
+    if (presenceShortcut !== undefined && !isPresenceShortcut(presenceShortcut)) {
+      throw new Error('Unsupported presence shortcut');
+    }
+    if (presenceMuted !== undefined && typeof presenceMuted !== 'boolean') {
+      throw new Error('presenceMuted must be a boolean');
+    }
+    this.store.setMeta(PRESENCE_MODE_KEY, presenceMode);
+    if (presenceShortcut !== undefined) this.store.setMeta(PRESENCE_SHORTCUT_KEY, presenceShortcut);
+    if (presenceMuted !== undefined)
+      this.store.setMeta(PRESENCE_MUTED_KEY, presenceMuted ? '1' : '0');
     return this.getSettings();
   }
 

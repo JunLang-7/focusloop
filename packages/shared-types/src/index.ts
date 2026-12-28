@@ -43,3 +43,4 @@ export * from './settings';
 export * from './task-order';
 export * from './mood';
 export * from './reminder';
+export * from './presence';

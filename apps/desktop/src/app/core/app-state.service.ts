@@ -5,6 +5,7 @@ import {
   DEFAULT_INSIGHT_RANGE,
   DEFAULT_LOCALE,
   DEFAULT_ONBOARDED,
+  DEFAULT_PRESENCE_MODE,
   DEFAULT_REMINDER_ENABLED,
   DEFAULT_REMINDER_TIME,
   DEFAULT_SHOW_MATERIAL_TEXT,
@@ -35,6 +36,8 @@ import type {
   MaterialDocument,
   ModelSettings,
   LlmSettings,
+  PresenceMode,
+  PresenceLog,
   SaveProviderRequest,
   ActiveModelSelection,
   TestModelResult,
@@ -56,6 +59,7 @@ import type {
   WeeklyReflection,
 } from '@focusloop/shared-types';
 import type { FocusNoticeFold } from './focus-notice';
+import { resolvePlatform } from './platform';
 import type { MessageKey } from './i18n/messages.en';
 import { answerSourceNote, insertAnswerText } from './step-answer';
 import { shouldSuggestRescueText } from './rescue-suggestion';
@@ -107,6 +111,20 @@ export class AppStateService {
   }
 
   readonly runtime = signal<RuntimeInfo | null>(null);
+
+  /**
+   * The platform the keyboard hints speak, resolved once and shared.
+   *
+   * Three surfaces need it (the settings binding, the presence shortcut, and anything else that
+   * writes a modifier key), and each of them computing it separately is how two of them end up
+   * disagreeing about what key a Mac has.
+   */
+  readonly platform = computed(() =>
+    resolvePlatform(
+      this.runtime()?.platform,
+      typeof navigator === 'undefined' ? '' : navigator.userAgent,
+    ),
+  );
   /**
    * The model in use, and whether a key is configured (#255).
    *
@@ -247,6 +265,38 @@ export class AppStateService {
   /** The daily study reminder, and the local time it fires. `HH:MM`, 24-hour. */
   readonly reminderEnabled = signal<boolean>(DEFAULT_REMINDER_ENABLED);
   readonly reminderTime = signal<string>(DEFAULT_REMINDER_TIME);
+  /**
+   * What closing the window means while a session runs.
+   *
+   * A companion preference, read from the store like the rest: the default keeps the window the
+   * whole surface, and `tray` makes a close a hide with the watching intact behind it.
+   */
+  readonly presenceMode = signal<PresenceMode>('window');
+  readonly presenceShortcut = signal('');
+  readonly presenceMuted = signal(false);
+  readonly presenceLog = signal<PresenceLog | null>(null);
+  private presenceRead = 0;
+
+  applyPresence(settings: AppSettings): void {
+    this.presenceMode.set(settings.presenceMode ?? 'window');
+    this.presenceShortcut.set(settings.presenceShortcut ?? '');
+    this.presenceMuted.set(settings.presenceMuted ?? false);
+    void this.refreshPresence();
+  }
+
+  async refreshPresence(): Promise<void> {
+    const read = ++this.presenceRead;
+    const log = await this.loadPresenceLog();
+    if (read === this.presenceRead) this.presenceLog.set(log);
+  }
+
+  async clearPresenceLog(): Promise<void> {
+    await this.run(async () => {
+      await this.api.clearPresenceLog();
+      this.presenceLog.set(null);
+      await this.refreshPresence();
+    });
+  }
   /** Whether the first-run questionnaire has been answered, so it is offered once. */
   readonly onboarded = signal<boolean>(DEFAULT_ONBOARDED);
   /**
@@ -367,6 +417,7 @@ export class AppStateService {
         ambientSound: DEFAULT_AMBIENT_SOUND,
         reminderEnabled: DEFAULT_REMINDER_ENABLED,
         reminderTime: DEFAULT_REMINDER_TIME,
+        presenceMode: DEFAULT_PRESENCE_MODE,
         onboarded: DEFAULT_ONBOARDED,
         clockFormat: DEFAULT_CLOCK_FORMAT,
       };
@@ -434,6 +485,22 @@ export class AppStateService {
     await this.run(async () => {
       const settings = await this.api.setClockFormat({ clockFormat });
       this.clockFormat.set(settings.clockFormat);
+    });
+  }
+
+  async setPresenceMode(
+    presenceMode: PresenceMode,
+    presenceShortcut = this.presenceShortcut(),
+    presenceMuted = this.presenceMuted(),
+  ): Promise<void> {
+    await this.run(async () => {
+      const settings = await this.api.setPresenceMode({
+        presenceMode,
+        presenceShortcut,
+        presenceMuted,
+      });
+      this.presenceLog.set(null);
+      this.applyPresence(settings);
     });
   }
 
@@ -933,6 +1000,21 @@ export class AppStateService {
   /** Bridge status and pairing token, shown to the user so they can pair the extension. */ async loadBridgeInfo(): Promise<BridgeInfo | null> {
     try {
       return await this.api.getBridgeInfo();
+    } catch (error) {
+      this.lastError.set(error instanceof Error ? error.message : String(error));
+      return null;
+    }
+  }
+
+  /**
+   * The presence experiment's readout: per-session foreground ratios and the notification counters.
+   *
+   * Read on demand rather than kept live, because it is an instrument and not a screen the learner
+   * studies: the panel is drawn when they open it, from the moment they ask.
+   */
+  async loadPresenceLog(): Promise<PresenceLog | null> {
+    try {
+      return await this.api.getPresenceLog();
     } catch (error) {
       this.lastError.set(error instanceof Error ? error.message : String(error));
       return null;

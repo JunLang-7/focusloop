@@ -204,12 +204,20 @@ test('wheel scrolling runs at half speed across the page and settings, leaving p
     ).toBe(false);
     await expect.poll(() => target.evaluate((element) => element.scrollTop)).toBe(25);
 
-    // With no overflow left, the event is handed back untouched. The height is chosen so the panel
-    // (which gained the reminder row) is taller than its content; the boundary itself is what this
-    // test is about, not the number of rows the General tab happens to have.
-    await page.setViewportSize({ width: 1280, height: 1400 });
+    // With no overflow left, the event is handed back untouched. The General tab grew past the
+    // dialog's own cap when it gained the companion-presence row, so "no overflow" can no longer
+    // be reached by growing the viewport — the panel would scroll at every height. The boundary is
+    // reached by scrolling to the end instead, which is the same state the learner is in: nothing
+    // left to scroll, so the wheel belongs to whoever is behind it.
+    await target.evaluate((element) => {
+      element.scrollTop = element.scrollHeight;
+    });
     await expect
-      .poll(() => target.evaluate((element) => element.scrollHeight <= element.clientHeight + 1))
+      .poll(() =>
+        target.evaluate(
+          (element) => element.scrollTop >= element.scrollHeight - element.clientHeight - 1,
+        ),
+      )
       .toBe(true);
     expect(await dispatchWheel('fl-general-settings', { deltaY: 50, deltaMode: 0 })).toBe(false);
 

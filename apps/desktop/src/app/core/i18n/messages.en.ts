@@ -31,6 +31,12 @@ const en = {
   'settings.clock24': '24-hour',
   'settings.clock12': '12-hour',
   'settings.materialHint': 'Show the original material alongside your learning steps.',
+  'settings.presence': 'Keep watching in the background',
+  'settings.presenceHint':
+    'Off by default. Enable to keep sessions running in the tray after closing the window and allow resume notices. Optional global shortcuts work across apps.',
+  'settings.shortcutDisabled': 'Disabled',
+  'settings.presenceMute': 'Mute resume notices',
+  'settings.presenceClear': 'Clear presence log',
   'settings.reminder': 'Daily reminder',
   'settings.reminderHint': 'A nudge to start, at a time you choose. Never inside a session.',
   'settings.reminderBlocked':
@@ -534,6 +540,20 @@ const en = {
   'more.bridge.stopped':
     'The bridge is not running. The Demo Event Simulator covers the same path.',
   'more.bridge.unavailable': 'Bridge status unavailable.',
+  'more.presence.title': 'Background watch',
+  'more.presence.hint':
+    'FocusLoop stores session foreground records locally until you clear them in Settings. Notice counts cover this launch only.',
+  'more.presence.sessions': 'Sessions measured',
+  'more.presence.foreground': 'Window foreground share',
+  'more.presence.foregroundHint':
+    'Percentage of the latest observed session with a FocusLoop window in front. This does not measure attention.',
+  'more.presence.notifications': 'Resume notices shown / opened',
+  'more.presence.notificationsHint': 'Since this launch. One knock per interruption.',
+  'more.presence.shortcut': 'Raise the window',
+  'more.presence.shortcutOn': 'Registered.',
+  'more.presence.shortcutOff':
+    'Shortcut unavailable. Another app may be using it. Choose another shortcut or disable it.',
+  'more.presence.unavailable': 'Presence measurements unavailable.',
   'more.events': 'Recent events',
   'more.events.none': 'No events recorded yet.',
   // No singular form: the badge only renders for a run of two or more.

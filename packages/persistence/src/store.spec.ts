@@ -509,6 +509,14 @@ describe('FocusLoopStore', () => {
   });
 
   describe('meta', () => {
+    it('clears presence rows across launches while preserving preferences', () => {
+      store.setMeta('presence:previous', 'record');
+      store.setMeta('presenceMode', 'tray');
+      store.clearPresenceRecords();
+      expect(store.getMeta('presence:previous')).toBeNull();
+      expect(store.getMeta('presenceMode')).toBe('tray');
+    });
+
     it('stores and updates key/value metadata', () => {
       store.setMeta('seeded', 'true');
       store.setMeta('seeded', 'false');

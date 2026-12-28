@@ -3,8 +3,10 @@ import { RouterLink } from '@angular/router';
 import type {
   BridgeInfo,
   InterventionOutcomeSummary,
+  PresenceLog,
   RescueOutcomeSummary,
 } from '@focusloop/shared-types';
+import { shortcutLabel, shortcutStatus } from '../core/presence';
 import { AppStateService } from '../core/app-state.service';
 import { I18nService } from '../core/i18n/i18n.service';
 import { ACTION_KEYS, EVENT_SOURCE_KEYS, EVENT_TYPE_KEYS } from '../core/i18n/labels';
@@ -231,6 +233,45 @@ import { reflectionView } from '../core/reflection-view';
       </div>
     </section>
 
+    <section data-testid="presence-section">
+      <h2 class="section-title">{{ t('more.presence.title') }}</h2>
+      <!--
+        The companion mode's own instrument, in one place and not on the dashboard: it answers
+        "did the app need to be seen" rather than "was the studying good", and those are different
+        questions. The dashboard keeps the second; this panel is for whoever wants to check the first.
+      -->
+      <p class="muted small">{{ t('more.presence.hint') }}</p>
+      @if (presence(); as log) {
+        <ul class="data-rows" data-testid="presence-rows">
+          <li data-testid="presence-sessions">
+            <strong>{{ t('more.presence.sessions') }}</strong>
+            <span>{{ log.sessions.length }}</span>
+          </li>
+          <li data-testid="presence-foreground">
+            <strong>{{ t('more.presence.foreground') }}</strong>
+            <span>{{ foregroundLabel(log) }}</span>
+            <span class="muted small">{{ t('more.presence.foregroundHint') }}</span>
+          </li>
+          <li data-testid="presence-notifications">
+            <strong>{{ t('more.presence.notifications') }}</strong>
+            <span>{{ log.shown }} / {{ log.clicked }}</span>
+            <span class="muted small">{{ t('more.presence.notificationsHint') }}</span>
+          </li>
+          <li data-testid="presence-shortcut">
+            <strong>{{ t('more.presence.shortcut') }}</strong>
+            <span>{{ shortcutLabel() }}</span>
+            <span class="muted small">
+              {{ t(registrationStatus(log)) }}
+            </span>
+          </li>
+        </ul>
+      } @else {
+        <p class="muted small" data-testid="presence-unavailable">
+          {{ t('more.presence.unavailable') }}
+        </p>
+      }
+    </section>
+
     <section>
       <h2 class="section-title">{{ t('more.events') }}</h2>
       <ul class="timeline">
@@ -314,6 +355,14 @@ export class MorePage {
 
   protected readonly bridge = signal<BridgeInfo | null>(null);
   /**
+   * The companion readout: ratios and counters, read when the page opens.
+   *
+   * Null while it has not arrived, and null again if the read failed — the panel says it is
+   * unavailable rather than drawing zeros, because a zero ratio and an unread ratio are different
+   * facts and only one of them is about the learner.
+   */
+  protected readonly presence = this.state.presenceLog;
+  /**
    * Whether the bridge's machinery is on screen. Off until asked for: the address, protocol, connection
    * count and token are for whoever is connecting the extension (#135). Asking is a choice, and it can
    * be taken back.
@@ -332,6 +381,7 @@ export class MorePage {
 
   constructor() {
     void this.loadBridge();
+    void this.state.refreshPresence();
     /*
      * The week shares the insights lifecycle (AG6.5), so the read that fills this page is the same one
      * the dashboard makes on arrival - same range, same moment, no second source of truth.
@@ -341,6 +391,34 @@ export class MorePage {
 
   private async loadBridge(): Promise<void> {
     this.bridge.set(await this.state.loadBridgeInfo());
+  }
+
+  /**
+   * The newest session's foreground share, as a whole percent.
+   *
+   * The newest rather than an average, because the mode is what is being tried: the last session
+   * is the closest thing to "how it is going now", and an average across a switch from `window`
+   * to `tray` would blend two different arrangements into a number about neither.
+   */
+  protected foregroundLabel(log: PresenceLog): string {
+    const latest = log.sessions.at(-1);
+    if (latest === undefined || latest.observedMs === 0) return '—';
+    return `${Math.round(latest.focusedRatio * 100)}%`;
+  }
+
+  /** The shortcut as the learner's own keyboard writes it. */
+  protected shortcutLabel(): string {
+    return this.state.presenceMode() === 'tray'
+      ? shortcutLabel(this.state.platform(), this.state.presenceShortcut())
+      : '';
+  }
+
+  protected registrationStatus(log: PresenceLog) {
+    return shortcutStatus(
+      this.state.presenceMode(),
+      this.state.presenceShortcut(),
+      log.shortcutRegistered,
+    );
   }
 
   protected bridgeListening(info: BridgeInfo): string {
