@@ -106,6 +106,8 @@ import {
   coerceClockFormat,
   coerceOnboarded,
   coercePresenceMode,
+  isPresenceMode,
+  isPresenceShortcut,
   coerceReminderEnabled,
   coerceReminderTime,
   coerceShowMaterialText,
@@ -198,6 +200,8 @@ export const CLOCK_FORMAT_KEY = 'clock-format';
 
 /** The `app_meta` key the companion-presence preference is stored under. */
 export const PRESENCE_MODE_KEY = 'presence-mode';
+export const PRESENCE_SHORTCUT_KEY = 'presence-shortcut';
+export const PRESENCE_MUTED_KEY = 'presence-muted';
 
 /** The `app_meta` keys the daily reminder is stored under. */
 export const REMINDER_ENABLED_KEY = 'reminder-enabled';
@@ -2372,6 +2376,7 @@ export class FocusLoopEngine {
   // ---------------------------------------------------------------- settings
 
   getSettings(): AppSettings {
+    const shortcut = this.store.getMeta(PRESENCE_SHORTCUT_KEY);
     return {
       locale: coerceLocale(this.store.getMeta(LOCALE_KEY)),
       theme: coerceTheme(this.store.getMeta(THEME_KEY)),
@@ -2381,6 +2386,8 @@ export class FocusLoopEngine {
       reminderEnabled: coerceReminderEnabled(this.store.getMeta(REMINDER_ENABLED_KEY)),
       reminderTime: coerceReminderTime(this.store.getMeta(REMINDER_TIME_KEY)),
       presenceMode: coercePresenceMode(this.store.getMeta(PRESENCE_MODE_KEY)),
+      presenceShortcut: isPresenceShortcut(shortcut) ? shortcut : '',
+      presenceMuted: this.store.getMeta(PRESENCE_MUTED_KEY) === '1',
       onboarded: coerceOnboarded(this.store.getMeta(ONBOARDED_KEY)),
     };
   }
@@ -2425,8 +2432,21 @@ export class FocusLoopEngine {
     return this.getSettings();
   }
 
-  setPresenceMode(presenceMode: PresenceMode): AppSettings {
+  setPresenceMode(
+    presenceMode: PresenceMode,
+    presenceShortcut?: string,
+    presenceMuted?: boolean,
+  ): AppSettings {
+    if (!isPresenceMode(presenceMode)) throw new Error('Unsupported presence mode');
+    if (presenceShortcut !== undefined && !isPresenceShortcut(presenceShortcut)) {
+      throw new Error('Unsupported presence shortcut');
+    }
+    if (presenceMuted !== undefined && typeof presenceMuted !== 'boolean') {
+      throw new Error('presenceMuted must be a boolean');
+    }
     this.store.setMeta(PRESENCE_MODE_KEY, presenceMode);
+    if (presenceShortcut !== undefined) this.store.setMeta(PRESENCE_SHORTCUT_KEY, presenceShortcut);
+    if (presenceMuted !== undefined) this.store.setMeta(PRESENCE_MUTED_KEY, presenceMuted ? '1' : '0');
     return this.getSettings();
   }
 

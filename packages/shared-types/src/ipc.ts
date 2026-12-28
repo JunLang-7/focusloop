@@ -114,6 +114,7 @@ export const IPC_CHANNELS = {
   setClockFormat: 'focusloop:settings:set-clock-format',
   setPresenceMode: 'focusloop:settings:set-presence-mode',
   getPresenceLog: 'focusloop:presence:log',
+  clearPresenceLog: 'focusloop:presence:clear-log',
   getModelSettings: 'focusloop:model:settings',
   getLlmSettings: 'focusloop:llm:settings',
   saveLlmProvider: 'focusloop:llm:save-provider',
@@ -371,6 +372,8 @@ export interface SetClockFormatRequest {
 
 export interface SetPresenceModeRequest {
   readonly presenceMode: PresenceMode;
+  readonly presenceShortcut?: string;
+  readonly presenceMuted?: boolean;
 }
 
 /**
@@ -524,6 +527,7 @@ export interface FocusLoopApi {
    * them; the learner who does not is never shown them.
    */
   getPresenceLog(): Promise<PresenceLog>;
+  clearPresenceLog(): Promise<void>;
 
   /** Runtime identity and non-secret provider configuration. */
   getModelSettings(): Promise<ModelSettings>;

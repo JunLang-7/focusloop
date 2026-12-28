@@ -123,6 +123,11 @@ async function bootstrap(): Promise<void> {
   presence.reconcile();
 
   const disposeIpc = registerIpcHandlers(service, router, {
+    sync: () => presence.reconcile(),
+    clear: () => {
+      presenceSampler.clear();
+      presence.clearCounts();
+    },
     log: () => ({
       sessions: presenceSampler.log(),
       ...presence.counts(),
@@ -210,18 +215,23 @@ async function bootstrap(): Promise<void> {
   ticker.unref();
 
   app.on('window-all-closed', () => {
+    if (process.platform !== 'darwin') app.quit();
+  });
+
+  app.once('will-quit', () => {
     clearInterval(ticker);
     sensor.dispose();
     presence.dispose();
     presenceSampler.dispose();
     disposeIpc();
     service.dispose();
-    if (process.platform !== 'darwin') app.quit();
   });
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
       void openMainWindow();
+    } else {
+      surfaceWindow(BrowserWindow.getAllWindows());
     }
   });
 }

@@ -11,6 +11,7 @@ function harness() {
   const written = new Map<string, string>();
   const sampler = createPresenceSampler({
     store: {
+      clearPresenceRecords: () => written.clear(),
       setMeta: (key, value) => {
         written.set(key, value);
       },
@@ -24,6 +25,20 @@ function harness() {
 }
 
 describe('accumulation', () => {
+  it('forgets finished and live samples and starts a fresh baseline', () => {
+    const { sampler, written, atMinutes } = harness();
+    sampler.sample('old', true);
+    atMinutes(1);
+    sampler.sample('live', true);
+    expect(written.size).toBe(1);
+    sampler.clear();
+    expect(sampler.log()).toEqual([]);
+    expect(written.size).toBe(0);
+    atMinutes(3);
+    sampler.sample('live', true);
+    expect(sampler.log()[0]?.observedMs).toBe(0);
+  });
+
   it('counts the whole interval to the session, and only the focused part to the window', () => {
     const { sampler, atMinutes } = harness();
     // The first sample is the baseline: the clock starts here.

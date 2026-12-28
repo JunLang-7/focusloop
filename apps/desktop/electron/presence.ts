@@ -57,7 +57,10 @@ export interface PresenceControllerOptions {
   /** Every window, looked up when needed, the same way the router looks them up. */
   readonly windows: () => readonly PresenceWindow[];
   /** The stored settings, read rather than cached so a tick can reconcile a change. */
-  readonly settings: () => Pick<AppSettings, 'locale' | 'presenceMode'>;
+  readonly settings: () => Pick<
+    AppSettings,
+    'locale' | 'presenceMode' | 'presenceShortcut' | 'presenceMuted'
+  >;
   /** The running session, or null — the tray's state line and minute count come from it. */
   readonly session: () => PresenceSession | null;
   /** Raises a window without stealing more than the one click the learner already made. */
@@ -78,6 +81,7 @@ export interface PresenceController {
   /** Sees every response the windows were already told; fires the notification for a new card. */
   handlePublish(response: DispatchEventResponse): void;
   /** The notification counters and the shortcut's fate, per launch. */
+  clearCounts(): void;
   counts(): { readonly shown: number; readonly clicked: number };
   /** Whether the global shortcut is actually registered — another app may already own the keys. */
   shortcutRegistered(): boolean;
@@ -98,13 +102,7 @@ export function createPresenceController(options: PresenceControllerOptions): Pr
   const now = options.now ?? (() => Date.now());
   const platform = options.platform ?? process.platform;
   let tray: Tray | null = null;
-  /*
-   * Set when the OS would not give us a tray at all — a Linux session with no appindicator host,
-   * say. Remembered rather than retried: the ticker calls `reconcile` every five seconds, and a
-   * desktop that has no tray now will not grow one, so retrying would be a warning in the log
-   * every five seconds for the life of the process. The mode still works without it — closing
-   * hides, the notification still knocks — so this is a missing affordance, not a failure.
-   */
+  // Retry a failed tray only after leaving companion mode.
   let trayUnavailable = false;
   let disposed = false;
   /*
@@ -125,41 +123,25 @@ export function createPresenceController(options: PresenceControllerOptions): Pr
   };
   app.on('before-quit', onBeforeQuit);
 
-  /*
-   * Registered once, at construction, rather than from `reconcile`.
-   *
-   * A shortcut that appears and disappears with a preference would be worse than one that simply
-   * exists: the learner learns a key, and it stops answering because a mode was toggled. It is
-   * also not a second way to do anything — it raises the window and nothing else, which is what
-   * `second-instance` already does for a second launch.
-   */
-  let shortcut = false;
-  try {
-    shortcut = globalShortcut.register(PRESENCE_SHORTCUT, () => options.surface());
-    if (!shortcut) {
-      console.warn(
-        `FocusLoop could not register ${presenceShortcutLabel(platform)}; another application already owns it.`,
-      );
-    }
-  } catch (error) {
-    console.warn('FocusLoop could not register its global shortcut:', error);
-  }
-
-  const buildTray = (): Tray | null => {
-    const copy = trayCopy(options.settings().locale);
+  let requested = '';
+  let shortcut = '';
+  let generation = 0;
+  const configureShortcut = (value = ''): void => {
+    const next = value === PRESENCE_SHORTCUT || value === 'CommandOrControl+Shift+Y' ? value : '';
+    if (requested === next) return;
+    requested = next;
+    if (shortcut) globalShortcut.unregister(shortcut);
+    shortcut = '';
+    if (!next) return;
     try {
-      const icon = nativeImage.createFromPath(options.iconPath).resize({ width: 16, height: 16 });
-      const tray = new Tray(icon);
-      tray.setToolTip(copy.tooltip);
-      return tray;
+      if (
+        globalShortcut.register(next, () => {
+          if (!disposed && !quitting && shortcut === next) options.surface();
+        })
+      )
+        shortcut = next;
     } catch (error) {
-      /*
-       * A desktop with no tray (some Linux sessions) is not a broken mode: closing still hides,
-       * the notification still knocks, and only the icon-shaped affordance is missing. Reported
-       * once per reconcile that tries, never thrown — the ticker calls this.
-       */
-      console.warn('FocusLoop could not build its tray icon:', error);
-      return null;
+      console.warn('FocusLoop could not register its global shortcut:', error);
     }
   };
 
@@ -189,6 +171,7 @@ export function createPresenceController(options: PresenceControllerOptions): Pr
     const session = options.session();
     return [
       options.settings().locale,
+      shortcut,
       session?.state ?? 'none',
       minutesRunning(session) ?? 'none',
       isWindowVisible() ? 'visible' : 'hidden',
@@ -212,7 +195,9 @@ export function createPresenceController(options: PresenceControllerOptions): Pr
           { type: 'separator' },
           {
             label: copy.show,
-            sublabel: presenceShortcutLabel(platform),
+            sublabel: shortcut
+              ? presenceShortcutLabel(platform).replace(/F$/, shortcut.slice(-1))
+              : '',
             click: () => options.surface(),
           },
           { type: 'separator' },
@@ -232,7 +217,9 @@ export function createPresenceController(options: PresenceControllerOptions): Pr
         { type: 'separator' },
         {
           label: copy.show,
-          sublabel: presenceShortcutLabel(platform),
+          sublabel: shortcut
+            ? presenceShortcutLabel(platform).replace(/F$/, shortcut.slice(-1))
+            : '',
           click: () => options.surface(),
         },
         { type: 'separator' },
@@ -243,35 +230,44 @@ export function createPresenceController(options: PresenceControllerOptions): Pr
 
   const controller: PresenceController = {
     reconcile: () => {
-      if (disposed) return;
-      const mode = options.settings().presenceMode;
-      if (mode === 'tray' && tray === null && !trayUnavailable) {
-        tray = buildTray();
-        // A fresh tray has drawn nothing yet, so the status has to be rendered into it.
-        rendered = null;
-        if (tray === null) trayUnavailable = true;
-      }
-      if (mode === 'window' && tray !== null) {
-        tray.destroy();
+      if (disposed || quitting) return;
+      const settings = options.settings();
+      configureShortcut(settings.presenceMode === 'tray' ? settings.presenceShortcut : '');
+      if (settings.presenceMode !== 'tray') {
+        trayUnavailable = false;
+        if (tray && !isWindowVisible()) options.surface();
+        tray?.destroy();
         tray = null;
         rendered = null;
+        return;
       }
-      /*
-       * Leaving the mode re-arms the attempt: a learner who switched away and back is asking for
-       * the surfaces again, and one try per deliberate return is not the spam the flag exists to
-       * prevent.
-       */
-      if (mode === 'window') trayUnavailable = false;
-      if (tray === null) return;
-      const signature = statusSignature();
-      if (signature === rendered) return;
-      rendered = signature;
-      renderStatus();
+      if (trayUnavailable) return;
+      try {
+        if (!tray) {
+          const icon = nativeImage
+            .createFromPath(options.iconPath)
+            .resize({ width: 16, height: 16 });
+          tray = new Tray(icon);
+        }
+        const signature = statusSignature();
+        if (signature === rendered) return;
+        renderStatus();
+        rendered = signature;
+      } catch (error) {
+        trayUnavailable = true;
+        if (rendered && !isWindowVisible()) options.surface();
+        tray?.destroy();
+        tray = null;
+        rendered = null;
+        console.warn('FocusLoop could not build its tray icon:', error);
+      }
     },
 
     installOn: (window) => {
       const handler = (event: { preventDefault(): void }): void => {
         if (disposed || quitting) return;
+        controller.reconcile();
+        if (!tray || tray.isDestroyed?.()) return;
         if (options.settings().presenceMode !== 'tray') return;
         /*
          * The close becomes a hide. The engine keeps running behind it, which is the whole point:
@@ -286,7 +282,7 @@ export function createPresenceController(options: PresenceControllerOptions): Pr
     },
 
     handlePublish: (response) => {
-      if (disposed) return;
+      if (disposed || quitting) return;
       if (options.settings().presenceMode !== 'tray') return;
       const card = response.resumeCard;
       if (card === null) return;
@@ -304,7 +300,7 @@ export function createPresenceController(options: PresenceControllerOptions): Pr
        * interruption this app exists to remove. The hidden window is the companion case, and the
        * notification is its card's only doorbell.
        */
-      if (isWindowVisible()) return;
+      if (options.settings().presenceMuted || isWindowVisible()) return;
       if (!Notification.isSupported()) return;
       const copy = resumeNoticeCopy(options.settings().locale);
       const trayLabels = trayCopy(options.settings().locale);
@@ -324,13 +320,15 @@ export function createPresenceController(options: PresenceControllerOptions): Pr
               }
             : {}),
         });
+        const noticeGeneration = generation;
         const open = (): void => {
           /*
            * A click is a gesture, so raising the window takes nothing the learner has not already
            * given: the same rule the second-launch handler holds. The card is mounted and waiting;
            * surfacing the window is all the click has to do.
            */
-          clicked++;
+          if (disposed || quitting) return;
+          if (noticeGeneration === generation) clicked++;
           options.surface();
         };
         notice.on('click', open);
@@ -343,11 +341,18 @@ export function createPresenceController(options: PresenceControllerOptions): Pr
       }
     },
 
+    clearCounts: () => {
+      generation++;
+      shown = 0;
+      clicked = 0;
+    },
+
     counts: () => ({ shown, clicked }),
 
-    shortcutRegistered: () => shortcut,
+    shortcutRegistered: () => Boolean(shortcut),
 
-    isActive: () => !disposed && options.settings().presenceMode === 'tray',
+    isActive: () =>
+      !disposed && !quitting && tray !== null && options.settings().presenceMode === 'tray',
 
     dispose: () => {
       if (disposed) return;
@@ -355,10 +360,7 @@ export function createPresenceController(options: PresenceControllerOptions): Pr
       tray?.destroy();
       tray = null;
       rendered = null;
-      if (shortcut) {
-        globalShortcut.unregister(PRESENCE_SHORTCUT);
-        shortcut = false;
-      }
+      configureShortcut();
       for (const { window, handler } of installed) {
         if (!window.isDestroyed()) window.off('close', handler);
       }

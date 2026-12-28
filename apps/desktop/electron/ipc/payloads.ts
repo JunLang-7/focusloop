@@ -104,7 +104,15 @@ export const payload = {
   setReminderTime: (reminderTime: string): SetReminderTimeRequest => ({ reminderTime }),
   setOnboarded: (onboarded: boolean): SetOnboardedRequest => ({ onboarded }),
   setClockFormat: (clockFormat: ClockFormat): SetClockFormatRequest => ({ clockFormat }),
-  setPresenceMode: (presenceMode: PresenceMode): SetPresenceModeRequest => ({ presenceMode }),
+  setPresenceMode: (
+    presenceMode: PresenceMode,
+    presenceShortcut?: string,
+    presenceMuted?: boolean,
+  ): SetPresenceModeRequest => ({
+    presenceMode,
+    ...(presenceShortcut !== undefined && { presenceShortcut }),
+    ...(presenceMuted !== undefined && { presenceMuted }),
+  }),
   saveLlmProvider: (request: SaveProviderRequest): SaveProviderRequest => ({
     provider: request.provider,
     ...(request.apiKey === undefined ? {} : { apiKey: request.apiKey }),

@@ -7,6 +7,7 @@ import {
   isLocale,
   isMoodValue,
   isPresenceMode,
+  isPresenceShortcut,
   isReminderTime,
   MOOD_NOTE_MAX_CHARACTERS,
   isStuckReason,
@@ -387,7 +388,18 @@ export function parseSetPresenceMode(channel: string, value: unknown): SetPresen
   const record = asRecord(channel, value);
   const presenceMode = asString(channel, record, 'presenceMode');
   if (!isPresenceMode(presenceMode)) fail(channel, `unsupported presence mode "${presenceMode}"`);
-  return { presenceMode };
+  const { presenceShortcut, presenceMuted } = record;
+  if (presenceShortcut !== undefined && !isPresenceShortcut(presenceShortcut)) {
+    fail(channel, 'unsupported presence shortcut');
+  }
+  if (presenceMuted !== undefined && typeof presenceMuted !== 'boolean') {
+    fail(channel, 'presenceMuted must be a boolean');
+  }
+  return {
+    presenceMode,
+    ...(presenceShortcut !== undefined && { presenceShortcut }),
+    ...(presenceMuted !== undefined && { presenceMuted }),
+  };
 }
 
 /** The history window: a count of days, bounded so a caller cannot ask the store for everything. */

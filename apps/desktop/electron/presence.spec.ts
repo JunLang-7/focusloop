@@ -100,6 +100,7 @@ vi.mock('electron', () => ({
   },
   globalShortcut: {
     register: (accelerator: string, handler: () => void) => {
+      if (registrations.has(accelerator)) return false;
       registrations.set(accelerator, handler);
       return true;
     },
@@ -210,6 +211,8 @@ function createHarness(overrides?: {
   state?: LearningState;
 }) {
   const settings = {
+    presenceShortcut: '',
+    presenceMuted: false,
     locale: overrides?.locale ?? 'en',
     presenceMode: overrides?.mode ?? ('window' as 'window' | 'tray'),
   };
@@ -266,7 +269,7 @@ describe('the tray follows the stored mode', () => {
     expect(template[0]?.label).toBe('FocusLoop 仍在记录');
     expect(template[0]?.enabled).toBe(false);
     expect(template[2]?.label).toBe('打开 FocusLoop');
-    expect(template[2]?.sublabel).toBe('⌘⇧F');
+    expect(template[2]?.sublabel).toBe('');
     expect(template[4]?.label).toBe('退出 FocusLoop');
   });
 
@@ -290,8 +293,7 @@ describe('the tray follows the stored mode', () => {
     // a minute for the life of the process.
     for (let tick = 0; tick < 5; tick++) controller.reconcile();
     expect(warn).toHaveBeenCalledTimes(1);
-    // The mode still holds: the window hides, only the icon is missing.
-    expect(controller.isActive()).toBe(true);
+    expect(controller.isActive()).toBe(false);
 
     // A learner who switches away and back is asking again, and gets one more try.
     settings.presenceMode = 'window';
@@ -368,22 +370,29 @@ describe('the tray carries the session state', () => {
 });
 
 describe('the global shortcut', () => {
-  it('is registered at construction and reported as such', () => {
-    const { controller } = createHarness();
-    expect(registrations.has(PRESENCE_SHORTCUT)).toBe(true);
-    expect(controller.shortcutRegistered()).toBe(true);
-  });
-
-  it('raises the window without touching the session', () => {
-    const { controller, settings, surfaceCount } = createHarness();
-    settings.presenceMode = 'tray';
-    expect(controller.isActive()).toBe(true);
+  it('defaults off, changes keys and releases them on disable and disposal', () => {
+    const { controller, settings, surfaceCount } = createHarness({ mode: 'tray' });
+    controller.reconcile();
+    expect(registrations.size).toBe(0);
+    settings.presenceShortcut = PRESENCE_SHORTCUT;
+    controller.reconcile();
     registrations.get(PRESENCE_SHORTCUT)!();
     expect(surfaceCount()).toBe(1);
-  });
-
-  it('is released on teardown, so a later launch can have it', () => {
-    const { controller } = createHarness();
+    settings.presenceShortcut = 'CommandOrControl+Shift+Y';
+    controller.reconcile();
+    expect([...registrations.keys()]).toEqual([settings.presenceShortcut]);
+    settings.presenceMode = 'window';
+    controller.reconcile();
+    expect(registrations.size).toBe(0);
+    settings.presenceMode = 'tray';
+    controller.reconcile();
+    expect(controller.shortcutRegistered()).toBe(true);
+    settings.presenceShortcut = '';
+    controller.reconcile();
+    expect(registrations.size).toBe(0);
+    settings.presenceShortcut = PRESENCE_SHORTCUT;
+    controller.reconcile();
+    expect(controller.shortcutRegistered()).toBe(true);
     controller.dispose();
     expect(registrations.has(PRESENCE_SHORTCUT)).toBe(false);
     expect(controller.shortcutRegistered()).toBe(false);
@@ -391,6 +400,21 @@ describe('the global shortcut', () => {
 });
 
 describe('closing a window', () => {
+  it('allows close when tray setup fails even with a conflicting shortcut', () => {
+    const { controller, settings, firstWindow } = createHarness({ mode: 'tray' });
+    const owner = vi.fn();
+    registrations.set(PRESENCE_SHORTCUT, owner);
+    settings.presenceShortcut = PRESENCE_SHORTCUT;
+    FakeTray.refuse = true;
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    controller.installOn(firstWindow.window);
+    expect(firstWindow.pressClose()).toBe(true);
+    expect(controller.shortcutRegistered()).toBe(false);
+    controller.dispose();
+    expect(registrations.get(PRESENCE_SHORTCUT)).toBe(owner);
+    warn.mockRestore();
+  });
+
   it('is a real close in window mode', () => {
     const { controller, firstWindow } = createHarness();
     controller.installOn(firstWindow.window);
@@ -446,6 +470,23 @@ describe('the resume notification', () => {
     // A later interruption is a new checkpoint, and knocks again.
     controller.handlePublish(resumeResponse('checkpoint-2'));
     expect(FakeNotification.instances).toHaveLength(2);
+  });
+
+  it('mutes privately and clears counts without replaying a card', () => {
+    const { controller, settings, firstWindow } = createHarness({ mode: 'tray' });
+    firstWindow.state.visible = false;
+    settings.presenceMuted = true;
+    controller.handlePublish(resumeResponse('muted'));
+    expect(FakeNotification.instances).toHaveLength(0);
+    settings.presenceMuted = false;
+    controller.handlePublish(resumeResponse('private-id'));
+    const notice = FakeNotification.instances[0]!;
+    expect(JSON.stringify(notice.options)).not.toContain('private-id');
+    notice.handlers.get('click')?.();
+    controller.clearCounts();
+    notice.handlers.get('click')?.();
+    controller.handlePublish(resumeResponse('private-id'));
+    expect(controller.counts()).toEqual({ shown: 0, clicked: 0 });
   });
 
   it('stays quiet when a visible window is already showing the card', () => {

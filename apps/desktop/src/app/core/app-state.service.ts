@@ -271,7 +271,32 @@ export class AppStateService {
    * A companion preference, read from the store like the rest: the default keeps the window the
    * whole surface, and `tray` makes a close a hide with the watching intact behind it.
    */
-  readonly presenceMode = signal<PresenceMode>(DEFAULT_PRESENCE_MODE);
+  readonly presenceMode = signal<PresenceMode>('window');
+  readonly presenceShortcut = signal('');
+  readonly presenceMuted = signal(false);
+  readonly presenceLog = signal<PresenceLog | null>(null);
+  private presenceRead = 0;
+
+  applyPresence(settings: AppSettings): void {
+    this.presenceMode.set(settings.presenceMode ?? 'window');
+    this.presenceShortcut.set(settings.presenceShortcut ?? '');
+    this.presenceMuted.set(settings.presenceMuted ?? false);
+    void this.refreshPresence();
+  }
+
+  async refreshPresence(): Promise<void> {
+    const read = ++this.presenceRead;
+    const log = await this.loadPresenceLog();
+    if (read === this.presenceRead) this.presenceLog.set(log);
+  }
+
+  async clearPresenceLog(): Promise<void> {
+    await this.run(async () => {
+      await this.api.clearPresenceLog();
+      this.presenceLog.set(null);
+      await this.refreshPresence();
+    });
+  }
   /** Whether the first-run questionnaire has been answered, so it is offered once. */
   readonly onboarded = signal<boolean>(DEFAULT_ONBOARDED);
   /**
@@ -463,11 +488,19 @@ export class AppStateService {
     });
   }
 
-  async setPresenceMode(presenceMode: PresenceMode): Promise<void> {
+  async setPresenceMode(
+    presenceMode: PresenceMode,
+    presenceShortcut = this.presenceShortcut(),
+    presenceMuted = this.presenceMuted(),
+  ): Promise<void> {
     await this.run(async () => {
-      const settings = await this.api.setPresenceMode({ presenceMode });
-      // The store is the authority; reflect what it actually kept.
-      this.presenceMode.set(settings.presenceMode);
+      const settings = await this.api.setPresenceMode({
+        presenceMode,
+        presenceShortcut,
+        presenceMuted,
+      });
+      this.presenceLog.set(null);
+      this.applyPresence(settings);
     });
   }
 

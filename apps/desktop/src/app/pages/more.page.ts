@@ -6,7 +6,7 @@ import type {
   PresenceLog,
   RescueOutcomeSummary,
 } from '@focusloop/shared-types';
-import { presenceShortcutLabel } from '@focusloop/shared-types';
+import { shortcutLabel, shortcutStatus } from '../core/presence';
 import { AppStateService } from '../core/app-state.service';
 import { I18nService } from '../core/i18n/i18n.service';
 import { ACTION_KEYS, EVENT_SOURCE_KEYS, EVENT_TYPE_KEYS } from '../core/i18n/labels';
@@ -261,9 +261,7 @@ import { reflectionView } from '../core/reflection-view';
             <strong>{{ t('more.presence.shortcut') }}</strong>
             <span>{{ shortcutLabel() }}</span>
             <span class="muted small">
-              {{
-                t(log.shortcutRegistered ? 'more.presence.shortcutOn' : 'more.presence.shortcutOff')
-              }}
+              {{ t(registrationStatus(log)) }}
             </span>
           </li>
         </ul>
@@ -363,7 +361,7 @@ export class MorePage {
    * unavailable rather than drawing zeros, because a zero ratio and an unread ratio are different
    * facts and only one of them is about the learner.
    */
-  protected readonly presence = signal<PresenceLog | null>(null);
+  protected readonly presence = this.state.presenceLog;
   /**
    * Whether the bridge's machinery is on screen. Off until asked for: the address, protocol, connection
    * count and token are for whoever is connecting the extension (#135). Asking is a choice, and it can
@@ -383,7 +381,7 @@ export class MorePage {
 
   constructor() {
     void this.loadBridge();
-    void this.loadPresence();
+    void this.state.refreshPresence();
     /*
      * The week shares the insights lifecycle (AG6.5), so the read that fills this page is the same one
      * the dashboard makes on arrival - same range, same moment, no second source of truth.
@@ -393,10 +391,6 @@ export class MorePage {
 
   private async loadBridge(): Promise<void> {
     this.bridge.set(await this.state.loadBridgeInfo());
-  }
-
-  private async loadPresence(): Promise<void> {
-    this.presence.set(await this.state.loadPresenceLog());
   }
 
   /**
@@ -414,7 +408,17 @@ export class MorePage {
 
   /** The shortcut as the learner's own keyboard writes it. */
   protected shortcutLabel(): string {
-    return presenceShortcutLabel(this.state.platform());
+    return this.state.presenceMode() === 'tray'
+      ? shortcutLabel(this.state.platform(), this.state.presenceShortcut())
+      : '';
+  }
+
+  protected registrationStatus(log: PresenceLog) {
+    return shortcutStatus(
+      this.state.presenceMode(),
+      this.state.presenceShortcut(),
+      log.shortcutRegistered,
+    );
   }
 
   protected bridgeListening(info: BridgeInfo): string {

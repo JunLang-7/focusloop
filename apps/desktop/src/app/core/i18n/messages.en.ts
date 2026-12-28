@@ -33,7 +33,10 @@ const en = {
   'settings.materialHint': 'Show the original material alongside your learning steps.',
   'settings.presence': 'Keep watching in the background',
   'settings.presenceHint':
-    'Closing the window hides it instead of ending the run, and a system notification can bring you back to where you were. On by default; the tray keeps the session state, and {shortcut} raises the window from anywhere.',
+    'Off by default. Enable to keep sessions running in the tray after closing the window and allow resume notices. Optional global shortcuts work across apps.',
+  'settings.shortcutDisabled': 'Disabled',
+  'settings.presenceMute': 'Mute resume notices',
+  'settings.presenceClear': 'Clear presence log',
   'settings.reminder': 'Daily reminder',
   'settings.reminderHint': 'A nudge to start, at a time you choose. Never inside a session.',
   'settings.reminderBlocked':
@@ -539,17 +542,17 @@ const en = {
   'more.bridge.unavailable': 'Bridge status unavailable.',
   'more.presence.title': 'Background watch',
   'more.presence.hint':
-    'What the companion mode measured on this machine: how much of each session needed the window in front, and whether the resume notification reached you. Kept locally with everything else.',
+    'FocusLoop stores session foreground records locally until you clear them in Settings. Notice counts cover this launch only.',
   'more.presence.sessions': 'Sessions measured',
-  'more.presence.foreground': 'Window in front',
+  'more.presence.foreground': 'Window foreground share',
   'more.presence.foregroundHint':
-    'Share of the latest session with a window focused. Lower is the companion working.',
+    'Percentage of the latest observed session with a FocusLoop window in front. This does not measure attention.',
   'more.presence.notifications': 'Resume notices shown / opened',
   'more.presence.notificationsHint': 'Since this launch. One knock per interruption.',
   'more.presence.shortcut': 'Raise the window',
   'more.presence.shortcutOn': 'Registered.',
   'more.presence.shortcutOff':
-    'Not registered — another application already owns this combination.',
+    'Shortcut unavailable. Another app may be using it. Choose another shortcut or disable it.',
   'more.presence.unavailable': 'Presence measurements unavailable.',
   'more.events': 'Recent events',
   'more.events.none': 'No events recorded yet.',

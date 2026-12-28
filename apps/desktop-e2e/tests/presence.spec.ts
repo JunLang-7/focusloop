@@ -48,7 +48,7 @@ async function startSession(page: Page): Promise<void> {
 /**
  * Flips the companion preference through the settings surface, the way the learner would.
  *
- * `tray` is the default now, so the mode is asserted rather than toggled blind: a switch that is
+ * The mode is asserted rather than toggled blind: a switch that is
  * already on would otherwise be turned off by this click and the spec would test the reverse.
  */
 async function choosePresenceMode(page: Page, mode: 'tray' | 'window'): Promise<void> {
@@ -85,6 +85,7 @@ test('closing the window hides it in companion mode, and the run carries on with
     await startSession(page);
 
     // Whether this machine can show a notification at all is a fact about the OS, not the wiring.
+    await choosePresenceMode(page, 'tray');
     const notificationsSupported = await app.evaluate(({ Notification }) =>
       Notification.isSupported(),
     );
@@ -175,20 +176,20 @@ test('closing the window is still the end of it in window mode', async () => {
   const { app, page } = await launch(profile);
   try {
     await startSession(page);
-    // The companion mode is the default, so this spec has to ask for the ordinary one by name.
-    await choosePresenceMode(page, 'window');
+    expect((await page.evaluate(() => globalThis.focusloop.getSettings())).presenceMode).toBe(
+      'window',
+    );
+    // Listen before closing: Windows may exit before another main-process evaluation.
+    const child = app.process();
+    const closed = page.waitForEvent('close');
     await app.evaluate(({ BrowserWindow }) => {
-      BrowserWindow.getAllWindows()[0]?.close();
+      setImmediate(() => BrowserWindow.getAllWindows()[0]?.close());
     });
-    // The ordinary app: a close is a close. Nothing hides, nothing survives it.
-    await expect
-      .poll(() =>
-        app.evaluate(({ BrowserWindow }) => {
-          const window = BrowserWindow.getAllWindows()[0];
-          return window?.isDestroyed() ?? true;
-        }),
-      )
-      .toBe(true);
+    await closed;
+    expect(page.isClosed()).toBe(true);
+    if (process.platform !== 'darwin') {
+      await expect.poll(() => child.exitCode).toBe(0);
+    }
   } finally {
     await app.close();
     rmSync(profile, { recursive: true, force: true });
@@ -200,6 +201,7 @@ test('a visible window answers the card itself, so the notification stays quiet'
   const { app, page } = await launch(profile);
   try {
     await startSession(page);
+    await choosePresenceMode(page, 'tray');
 
     await fireDemoEvent(page, 'distraction');
     await fireDemoEvent(page, 'return');
@@ -221,6 +223,14 @@ test('the readout reports the measurement, and the shortcut is registered with t
   const { app, page } = await launch(profile);
   try {
     await startSession(page);
+    expect((await presenceLog(page)).shortcutRegistered).toBe(false);
+    await choosePresenceMode(page, 'tray');
+    await page.getByTestId('nav-settings').click();
+    const shortcut = page.getByTestId('presence-shortcut-select');
+    await expect(shortcut).toHaveValue('');
+    await shortcut.selectOption('CommandOrControl+Shift+F');
+    await expect.poll(async () => (await presenceLog(page)).shortcutRegistered).toBe(true);
+    await page.getByTestId('settings-close').click();
 
     /*
      * The shortcut's registration is asked of the OS rather than of the app: a boolean the app
@@ -256,6 +266,17 @@ test('the readout reports the measurement, and the shortcut is registered with t
     await expect(page.getByTestId('presence-notifications')).toBeVisible();
     await expect(page.getByTestId('presence-shortcut')).toContainText('F');
     await page.screenshot({ path: testInfo.outputPath('presence-readout.png') });
+    await openSidebar(page);
+    await page.getByTestId('nav-settings').click();
+    await shortcut.selectOption('');
+    await expect.poll(async () => (await presenceLog(page)).shortcutRegistered).toBe(false);
+    await page.getByTestId('presence-muted').check();
+    await expect
+      .poll(() =>
+        page.evaluate(async () => (await globalThis.focusloop.getSettings()).presenceMuted),
+      )
+      .toBe(true);
+    await page.getByTestId('presence-clear').click();
   } finally {
     await app.close();
     rmSync(profile, { recursive: true, force: true });

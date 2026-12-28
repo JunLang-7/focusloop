@@ -190,6 +190,18 @@ describe('the preload and the main process agree on every payload', () => {
   });
 
   it('the presence channel accepts what the preload sends, and refuses a mode nobody implemented', () => {
+    const channel = IPC_CHANNELS.setPresenceMode;
+    for (const shortcut of ['', 'CommandOrControl+Shift+F', 'CommandOrControl+Shift+Y']) {
+      const request = payload.setPresenceMode('window', shortcut, false);
+      expect(parseSetPresenceMode(channel, request)).toEqual({
+        presenceMode: 'window',
+        presenceShortcut: shortcut,
+        presenceMuted: false,
+      });
+    }
+    for (const invalid of [{ presenceShortcut: 'Ctrl+A' }, { presenceMuted: 'false' }]) {
+      expect(() => parseSetPresenceMode(channel, { presenceMode: 'tray', ...invalid })).toThrow();
+    }
     for (const presenceMode of PRESENCE_MODES) {
       expect(
         parseSetPresenceMode(IPC_CHANNELS.setPresenceMode, payload.setPresenceMode(presenceMode)),

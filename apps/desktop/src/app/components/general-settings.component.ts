@@ -2,11 +2,11 @@ import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import {
   CLOCK_FORMATS,
   SUPPORTED_LOCALES,
-  presenceShortcutLabel,
   type ClockFormat,
   type Locale,
   type ThemePreference,
 } from '@focusloop/shared-types';
+import { shortcutLabel, shortcutStatus, shortcuts } from '../core/presence';
 import { DataControlsComponent } from './data-controls.component';
 import { AppStateService } from '../core/app-state.service';
 import { ReminderService } from '../core/reminder.service';
@@ -125,19 +125,75 @@ import { I18nService, LOCALE_LABELS } from '../core/i18n/i18n.service';
       <section class="general__row">
         <div>
           <h2 id="presence-title">{{ t('settings.presence') }}</h2>
-          <p>{{ t('settings.presenceHint', { shortcut: shortcutLabel() }) }}</p>
+          <p id="presence-info">{{ t('settings.presenceHint') }} {{ t('more.presence.hint') }}</p>
         </div>
         <button
           type="button"
           class="settings-switch"
           role="switch"
           data-testid="presence-toggle"
+          aria-describedby="presence-info"
+          [disabled]="state.busy() || !state.settingsReady()"
           [attr.aria-labelledby]="'presence-title'"
           [attr.aria-checked]="state.presenceMode() === 'tray'"
           (click)="togglePresence()"
         >
           <span></span>
         </button>
+      </section>
+      <section class="general__row">
+        <div>
+          @if (state.presenceMode() === 'tray') {
+            <label
+              >{{ t('more.presence.shortcut') }}
+              <select
+                data-testid="presence-shortcut-select"
+                [disabled]="state.busy()"
+                (change)="chooseShortcut($event)"
+              >
+                <option value="" [selected]="!state.presenceShortcut()">
+                  {{ t('settings.shortcutDisabled') }}
+                </option>
+                @for (key of shortcuts; track key) {
+                  <option [value]="key" [selected]="state.presenceShortcut() === key">
+                    {{ shortcutLabel(state.platform(), key) }}
+                  </option>
+                }
+              </select>
+            </label>
+            @if (state.presenceLog(); as log) {
+              <p role="status">
+                {{
+                  t(
+                    shortcutStatus(
+                      state.presenceMode(),
+                      state.presenceShortcut(),
+                      log.shortcutRegistered
+                    )
+                  )
+                }}
+              </p>
+            }
+            <label
+              ><input
+                type="checkbox"
+                data-testid="presence-muted"
+                [disabled]="state.busy()"
+                [checked]="state.presenceMuted()"
+                (change)="toggleMute()"
+              />
+              {{ t('settings.presenceMute') }}</label
+            >
+          }
+          <button
+            type="button"
+            data-testid="presence-clear"
+            [disabled]="state.busy()"
+            (click)="state.clearPresenceLog()"
+          >
+            {{ t('settings.presenceClear') }}
+          </button>
+        </div>
       </section>
       <section class="general__row">
         <div>
@@ -200,9 +256,22 @@ export class GeneralSettingsComponent {
   protected readonly locales = SUPPORTED_LOCALES;
   protected readonly labels = LOCALE_LABELS;
   protected readonly clockFormats = CLOCK_FORMATS;
-  /** The presence hint names the global shortcut, in this keyboard's own spelling. */
-  protected shortcutLabel(): string {
-    return presenceShortcutLabel(this.state.platform());
+  protected readonly shortcuts = shortcuts;
+  protected readonly shortcutLabel = shortcutLabel;
+  protected readonly shortcutStatus = shortcutStatus;
+
+  protected async chooseShortcut(event: Event): Promise<void> {
+    const select = event.target as HTMLSelectElement;
+    await this.state.setPresenceMode('tray', select.value);
+    select.value = this.state.presenceShortcut();
+  }
+
+  protected toggleMute(): void {
+    void this.state.setPresenceMode(
+      'tray',
+      this.state.presenceShortcut(),
+      !this.state.presenceMuted(),
+    );
   }
   protected chooseLocale(event: Event): void {
     void this.state.setLocale((event.target as HTMLSelectElement).value as Locale);

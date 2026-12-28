@@ -1294,6 +1294,10 @@ export class FocusLoopStore {
       .run(key, value);
   }
 
+  clearPresenceRecords(): void {
+    this.db.prepare("DELETE FROM app_meta WHERE key GLOB 'presence:*'").run();
+  }
+
   getMeta(key: string): string | null {
     const row = this.db.prepare('SELECT value FROM app_meta WHERE key = ?;').get(key) as
       { value: string } | undefined;

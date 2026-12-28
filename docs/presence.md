@@ -23,15 +23,16 @@ them needs the window. Only the _surfaces_ did.
 
 One preference, `presenceMode`, with two values:
 
-- **`tray`** (the default): closing the window hides it. The engine, the sensors and the tick keep
+- **`tray`** (opt-in): closing the window hides it. The engine, the sensors and the tick keep
   running; a tray icon holds "show" and "quit" (the quit that the window's close button used to be);
   a resume card that appears while no window is visible knocks through a system notification, and
   one click raises the window with the card mounted and waiting.
-- **`window`**: the window is the whole surface, and closing it ends the run — the behaviour before
+- **`window`** (default): the window is the whole surface, and closing it ends the run — the behaviour before
   this change, kept because some learners study inside the window and want a close to mean it.
 
-`tray` is the default because opening FocusLoop should not be a promise to keep it in front, and
-closing it should not be a promise to stop studying.
+Fresh and upgraded profiles without a preference keep the normal close behavior. Choose background
+operation in General settings. If the tray is unavailable, closing the window follows normal window
+behavior even if a shortcut was configured. Quit always exits.
 
 ### What the tray shows
 
@@ -56,8 +57,9 @@ than as this app. The measurement it would carry is the minute count, and text c
 
 ### The shortcut
 
-One global accelerator, `CommandOrControl+Shift+F`, registered once at startup and released on
-teardown. It raises the window — nothing else: answering the card stays the learner's click, which
+The global shortcut is off by default. Choose Ctrl/Cmd+Shift+F or Ctrl/Cmd+Shift+Y in settings.
+Changing or disabling the shortcut releases the previous registration. It raises the window;
+answering the card stays the learner's click, which
 is the same rule the second-launch handler already follows. Registration can fail because another
 application owns the combination, so the outcome is _reported_ (`PresenceLog.shortcutRegistered`,
 and the readout panel says which of the two happened) rather than assumed.
@@ -66,7 +68,9 @@ Three things are deliberately **not** new: the card's lifecycle (`ensureResumeAr
 exactly as before, and `shownAt` is still the latency clock's zero), the interruption engine, and the
 insights replay. The mode changes _where the learner hears about a resume_, not what a resume is.
 
-The notification is quiet by construction: one knock per checkpoint, never while a visible window
+Notifications can be muted. Their generic copy omits course and task details even on the lock
+screen. Follow-up work includes scheduled quiet hours and rate limits across distinct checkpoints.
+There is at most one notification per checkpoint, never while a visible window
 is already showing the card, and `Notification.isSupported()` is asked before anyone is counted. On
 Windows the toast carries one inline button (`Pick it back up`), which opens the window the card is
 mounted in; it does not accept the resume, because accepting is a decision made after reading. The
@@ -75,6 +79,11 @@ copy lives in `packages/shared-types/src/presence.ts` beside `REMINDER_COPY`, be
 process says it and one source keeps the sentence the same wherever it is drawn.
 
 ## The measurement
+
+Window foreground share measures FocusLoop window focus only. A learner reading elsewhere can
+have a low ratio while studying continuously. Records stay local until cleared. Use the clear
+action in More data to remove the recorded history and reset the counters. New samples can accrue
+after clearing during an active session.
 
 The one fact the event log cannot answer is how visible the app itself was. `TAB_LEFT` measures
 absence _from a focused window_, and a companion session produces none at all — a ratio derived
@@ -140,11 +149,10 @@ Preference, not evidence — left for the learner or a later change:
 - This spec, `distraction-sensor` and `window-bounds` read OS-level window state, so a run that
   keeps the window off the screen has to skip them; the full `pnpm e2e` run covers them.
 
-## Known neighbours, unchanged
+## Window lifecycle and settings
 
-- The macOS `window-all-closed`/`activate` gap (disposal on last-window close, then an `activate`
-  that recreates only the window) predates this change and is unchanged; in `tray` mode it is
-  unreachable from a user close, because closing no longer closes.
+- On macOS, closing the last window in window mode leaves the app available for activation.
+  The service, ticker and IPC handlers are disposed on quit so a reopened window can use them.
 - `settings-polish.spec.ts`'s no-overflow boundary is now reached by scrolling to the panel's end
   rather than by growing the viewport — the General tab outgrew the dialog's height cap when it
   gained the presence row, so no viewport can make the panel overflow-free any more.

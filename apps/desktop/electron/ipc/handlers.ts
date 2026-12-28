@@ -71,6 +71,10 @@ export function createHandlers(
   presence: PresenceLogSource = { log: () => emptyPresenceLog() },
 ) {
   const { engine } = service;
+  const syncSettings = (settings: ReturnType<typeof engine.getSettings>) => {
+    presence.sync?.();
+    return settings;
+  };
   const bridgeInfo = () =>
     service.bridge === null
       ? {
@@ -307,48 +311,60 @@ export function createHandlers(
          * remove.
          */
         engine.refreshAuthoredCourses();
-        return settings;
+        return syncSettings(settings);
       },
     }),
     defineHandler({
       channel: IPC_CHANNELS.setTheme,
       parse: parseSetTheme,
-      handle: (request) => engine.setTheme(request.theme),
+      handle: (request) => syncSettings(engine.setTheme(request.theme)),
     }),
     defineHandler({
       channel: IPC_CHANNELS.setShowMaterialText,
       parse: parseSetShowMaterialText,
-      handle: (request) => engine.setShowMaterialText(request.showMaterialText),
+      handle: (request) => syncSettings(engine.setShowMaterialText(request.showMaterialText)),
     }),
     defineHandler({
       channel: IPC_CHANNELS.setAmbientSound,
       parse: parseSetAmbientSound,
-      handle: (request) => engine.setAmbientSound(request.ambientSound),
+      handle: (request) => syncSettings(engine.setAmbientSound(request.ambientSound)),
     }),
     defineHandler({
       channel: IPC_CHANNELS.setReminderEnabled,
       parse: parseSetReminderEnabled,
-      handle: (request) => engine.setReminderEnabled(request.reminderEnabled),
+      handle: (request) => syncSettings(engine.setReminderEnabled(request.reminderEnabled)),
     }),
     defineHandler({
       channel: IPC_CHANNELS.setReminderTime,
       parse: parseSetReminderTime,
-      handle: (request) => engine.setReminderTime(request.reminderTime),
+      handle: (request) => syncSettings(engine.setReminderTime(request.reminderTime)),
     }),
     defineHandler({
       channel: IPC_CHANNELS.setOnboarded,
       parse: parseSetOnboarded,
-      handle: (request) => engine.setOnboarded(request.onboarded),
+      handle: (request) => syncSettings(engine.setOnboarded(request.onboarded)),
     }),
     defineHandler({
       channel: IPC_CHANNELS.setClockFormat,
       parse: parseSetClockFormat,
-      handle: (request) => engine.setClockFormat(request.clockFormat),
+      handle: (request) => syncSettings(engine.setClockFormat(request.clockFormat)),
     }),
     defineHandler({
       channel: IPC_CHANNELS.setPresenceMode,
       parse: parseSetPresenceMode,
-      handle: (request) => engine.setPresenceMode(request.presenceMode),
+      handle: (request) => {
+        const settings = engine.setPresenceMode(
+          request.presenceMode,
+          request.presenceShortcut,
+          request.presenceMuted,
+        );
+        return syncSettings(settings);
+      },
+    }),
+    defineHandler({
+      channel: IPC_CHANNELS.clearPresenceLog,
+      parse: parseNoArgs,
+      handle: () => presence.clear?.(),
     }),
     /*
      * The experiment's own readout. The sampler and the notification counters live in the main
@@ -581,6 +597,8 @@ function extensionsFor(kind: 'document' | 'image'): string[] {
 /** Where the presence log is read from, so the handler list stays closed over one seam. */
 export interface PresenceLogSource {
   log(): PresenceLog;
+  clear?(): void;
+  sync?(): void;
 }
 
 export function registerIpcHandlers(

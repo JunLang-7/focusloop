@@ -73,14 +73,17 @@ export function coerceClockFormat(value: unknown): ClockFormat {
  * anything on its own after a restart — the window is born visible either way, and the mode says
  * what *closing* it means.
  *
- * `tray` is the default because it is the arrangement that asks the least of the learner: opening
- * FocusLoop is not a promise to keep it in front, and closing it is not a promise to stop studying.
+ * Window mode is the default. Tray mode is opt-in.
  */
 export const PRESENCE_MODES = ['window', 'tray'] as const;
 
 export type PresenceMode = (typeof PRESENCE_MODES)[number];
 
-export const DEFAULT_PRESENCE_MODE: PresenceMode = 'tray';
+export const DEFAULT_PRESENCE_MODE: PresenceMode = 'window';
+
+export function isPresenceShortcut(value: unknown): value is string {
+  return value === '' || value === 'CommandOrControl+Shift+F' || value === 'CommandOrControl+Shift+Y';
+}
 
 export function isPresenceMode(value: unknown): value is PresenceMode {
   return typeof value === 'string' && (PRESENCE_MODES as readonly string[]).includes(value);
@@ -122,6 +125,8 @@ export interface AppSettings {
    * outlast the window.
    */
   readonly presenceMode: PresenceMode;
+  readonly presenceShortcut?: string;
+  readonly presenceMuted?: boolean;
   /** Whether the first-run questionnaire has been answered, so it is shown once. */
   readonly onboarded: boolean;
 }

@@ -31,7 +31,10 @@ export const zh: Record<MessageKey, string> = {
   'settings.materialHint': '在学习步骤旁显示原始材料。',
   'settings.presence': '后台陪伴模式',
   'settings.presenceHint':
-    '关闭窗口时只隐藏不退出，学习状态继续记录；被打断时用系统通知带你回到原来的位置。默认开启；托盘图标会显示当前状态，{shortcut} 可从任何地方呼出窗口。',
+    '默认关闭。开启后，关闭窗口时会话仍在托盘中运行，可收到恢复通知。可选的全局快捷键在其他应用中也生效。',
+  'settings.shortcutDisabled': '已停用',
+  'settings.presenceMute': '静音恢复通知',
+  'settings.presenceClear': '清除陪伴记录',
   'settings.reminder': '每日提醒',
   'settings.reminderHint': '在你选的时间提醒你开始学习，会话进行中不会打扰。',
   'settings.reminderBlocked': 'FocusLoop 的通知被关闭了，提醒无法弹出。',
@@ -476,15 +479,16 @@ export const zh: Record<MessageKey, string> = {
   'more.bridge.unavailable': '暂时拿不到桥接状态。',
   'more.presence.title': '后台陪伴记录',
   'more.presence.hint':
-    '陪伴模式在这台机器上量到的东西：每场会话有多少时间需要窗口在前台，以及恢复通知有没有送到你手上。和其他数据一样只存在本机。',
+    '会话窗口前台记录仅保存在本机，直到你在设置中清除。通知次数仅统计本次启动以来的数据。',
   'more.presence.sessions': '已测量会话',
-  'more.presence.foreground': '窗口在前台',
-  'more.presence.foregroundHint': '最近一场会话里窗口获得焦点的占比。越低说明陪伴模式越起作用。',
+  'more.presence.foreground': '窗口前台占比',
+  'more.presence.foregroundHint':
+    '最近一次会话的观测时间内，FocusLoop 窗口位于前台的时间占比。该数据不能衡量注意力。',
   'more.presence.notifications': '恢复通知 展示 / 打开',
   'more.presence.notificationsHint': '本次启动以来。每次打断只提醒一次。',
   'more.presence.shortcut': '呼出窗口',
   'more.presence.shortcutOn': '已注册。',
-  'more.presence.shortcutOff': '未注册 —— 这个组合已经被其他应用占用。',
+  'more.presence.shortcutOff': '快捷键不可用，可能被其他应用占用。请更换或停用快捷键。',
   'more.presence.unavailable': '暂时拿不到陪伴模式的数据。',
   'more.events': '最近事件',
   'more.events.none': '还没有记录到事件。', // 没有单数形式：这个角标只在两条以上时才出现。

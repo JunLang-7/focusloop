@@ -19,6 +19,7 @@ import { presenceRecordKey } from '@focusloop/shared-types';
 
 /** What the sampler needs of the store. `FocusLoopStore` satisfies this structurally. */
 export interface PresenceSampleStore {
+  clearPresenceRecords(): void;
   setMeta(key: string, value: string): void;
 }
 
@@ -35,6 +36,7 @@ export interface PresenceSampler {
   /** Every record, flushed and live, newest last. Nothing is re-read from the store. */
   log(): readonly PresenceRecord[];
   /** Writes the running record out. Called on dispose, so a quit does not lose the last session. */
+  clear(): void;
   dispose(): void;
 }
 
@@ -119,6 +121,12 @@ export function createPresenceSampler(options: PresenceSamplerOptions): Presence
     log: () => {
       const live = open === null ? [] : [asRecord(open, null)];
       return [...flushed, ...live];
+    },
+
+    clear: () => {
+      options.store.clearPresenceRecords();
+      open = null;
+      flushed.length = 0;
     },
 
     dispose: () => {
