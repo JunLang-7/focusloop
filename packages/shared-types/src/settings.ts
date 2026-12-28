@@ -82,7 +82,9 @@ export type PresenceMode = (typeof PRESENCE_MODES)[number];
 export const DEFAULT_PRESENCE_MODE: PresenceMode = 'window';
 
 export function isPresenceShortcut(value: unknown): value is string {
-  return value === '' || value === 'CommandOrControl+Shift+F' || value === 'CommandOrControl+Shift+Y';
+  return (
+    value === '' || value === 'CommandOrControl+Shift+F' || value === 'CommandOrControl+Shift+Y'
+  );
 }
 
 export function isPresenceMode(value: unknown): value is PresenceMode {

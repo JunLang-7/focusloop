@@ -2446,7 +2446,8 @@ export class FocusLoopEngine {
     }
     this.store.setMeta(PRESENCE_MODE_KEY, presenceMode);
     if (presenceShortcut !== undefined) this.store.setMeta(PRESENCE_SHORTCUT_KEY, presenceShortcut);
-    if (presenceMuted !== undefined) this.store.setMeta(PRESENCE_MUTED_KEY, presenceMuted ? '1' : '0');
+    if (presenceMuted !== undefined)
+      this.store.setMeta(PRESENCE_MUTED_KEY, presenceMuted ? '1' : '0');
     return this.getSettings();
   }
 
