@@ -9,6 +9,7 @@ import type {
   DiscoverModelsRequest,
   DiscoverModelsResult,
 } from './llm-settings';
+import type { AdaptiveTaskDraft } from './adaptive-task';
 import type { Course } from './course';
 import type { QuizAnswerRequest, QuizAnswerResult } from './quiz';
 import type { AnswerSourceResponse } from './answer-source';
@@ -63,6 +64,8 @@ export const IPC_CHANNELS = {
   endSession: 'focusloop:session:end',
   getCurrentSession: 'focusloop:session:current',
   getSessionProgress: 'focusloop:session:progress',
+  previewShrink: 'focusloop:session:preview-shrink',
+  confirmShrink: 'focusloop:session:confirm-shrink',
   dispatchEvent: 'focusloop:event:dispatch',
   answerQuiz: 'focusloop:quiz:answer',
   pickAnswerSource: 'focusloop:answer:pick-source',
@@ -439,6 +442,9 @@ export interface FocusLoopApi {
   endSession(request: EndSessionRequest): Promise<LearningSession>;
   getCurrentSession(): Promise<SessionSnapshot | null>;
   getSessionProgress(sessionId: string): Promise<SessionProgress | null>;
+  previewShrink(): Promise<AdaptiveTaskDraft | null>;
+  /** True when applied, false when the draft is stale. */
+  confirmShrink(draft: AdaptiveTaskDraft): Promise<boolean>;
 
   dispatchEvent(request: DispatchEventRequest): Promise<DispatchEventResponse>;
   /**

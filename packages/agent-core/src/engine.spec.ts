@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ProviderError, createProviderSelection } from '@focusloop/llm-provider';
 import {
@@ -41,6 +44,63 @@ describe('FocusLoopEngine', () => {
 
   afterEach(() => {
     ctx.close();
+  });
+
+  function startRead(engine: FocusLoopEngine) {
+    const { session } = engine.startSession(DEMO_COURSE_ID);
+    engine.dispatch({
+      sessionId: session.id,
+      type: 'TASK_STARTED',
+      source: 'user',
+      payload: { taskId: 'rbt-t1' },
+    });
+  }
+
+  it('requires an unchanged preview and live session', () => {
+    const { engine } = ctx;
+    expect(engine.previewShrink()).toBeNull();
+    startRead(engine);
+    const draft = engine.previewShrink();
+    if (!draft) throw new Error('missing preview');
+    const edited = { ...draft, focus: { ...draft.focus, text: 'edited' } };
+    expect(engine.confirmShrink(edited)).toBe(false);
+    startRead(engine);
+    expect(engine.confirmShrink(draft)).toBe(false);
+    expect(engine.previewShrink()?.sourceEstimatedMinutes).toBe(draft.sourceEstimatedMinutes);
+  });
+
+  it('restores confirmed scope offline only for the same session', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'shrink-'));
+    const databasePath = join(directory, 'local.sqlite');
+    const first = createTestEngine({ databasePath });
+    try {
+      startRead(first.engine);
+      const draft = first.engine.previewShrink();
+      if (!draft) throw new Error('missing preview');
+      expect(first.store.listShrinks(draft.sessionId)).toEqual([]);
+      first.clock.advance(5000);
+      expect(first.engine.confirmShrink(structuredClone(draft))).toBe(true);
+      expect(first.engine.confirmShrink(draft)).toBe(false);
+    } finally {
+      first.close();
+    }
+    const second = createTestEngine({ databasePath });
+    try {
+      const { engine, store } = second;
+      const session = engine.getCurrentSession()?.session;
+      if (!session) throw new Error('missing session');
+      const original = store.getCourse(DEMO_COURSE_ID);
+      const task = engine.getCourse(DEMO_COURSE_ID)?.microTasks[0];
+      expect(task?.estimatedMinutes).toBeLessThan(original?.microTasks[0]?.estimatedMinutes ?? 0);
+      expect(task?.instructions).not.toBe(original?.microTasks[0]?.instructions);
+      expect(engine.listCourses()).toContainEqual(engine.getCourse(DEMO_COURSE_ID));
+      engine.endSession({ sessionId: session.id, reason: 'user' });
+      engine.startSession(DEMO_COURSE_ID);
+      expect(engine.getCourse(DEMO_COURSE_ID)).toEqual(original);
+    } finally {
+      second.close();
+      rmSync(directory, { recursive: true, force: true });
+    }
   });
 
   describe('settings', () => {

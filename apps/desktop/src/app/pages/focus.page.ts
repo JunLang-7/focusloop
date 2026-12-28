@@ -14,7 +14,8 @@ import type { OnDestroy, OnInit, Signal } from '@angular/core';
 import { Router } from '@angular/router';
 import type { MicroTask, MicroTaskKind, StuckReason } from '@focusloop/shared-types';
 import { STUCK_REASONS, applyTaskOrder } from '@focusloop/shared-types';
-import { AppStateService } from '../core/app-state.service';
+import { AppStateService, focusLoopApi } from '../core/app-state.service';
+import { ShrinkPreview } from '../core/shrink-preview';
 import {
   DEFAULT_FOCUS_MINUTES,
   addMinute,
@@ -438,6 +439,35 @@ const NOTICE_GAP = 16;
                     {{ t('focus.stuck') }}
                   </button>
                 }
+                @if (shrink.draft(); as draft) {
+                  <section aria-live="polite" data-testid="shrink-preview">
+                    <strong>{{
+                      t('focus.shorter', {
+                        before: draft.sourceEstimatedMinutes.toString(),
+                        after: draft.estimatedMinutes.toString(),
+                      })
+                    }}</strong>
+                    <p>{{ draft.focus.text }}</p>
+                    <button type="button" class="btn" (click)="shrink.cancel()">
+                      {{ t('focus.keepStep') }}
+                    </button>
+                    <button type="button" class="btn btn--primary" (click)="shrink.confirm()">
+                      {{ t('focus.applyShrink') }}
+                    </button>
+                  </section>
+                } @else {
+                  <button
+                    type="button"
+                    class="btn btn--quiet"
+                    [disabled]="shrink.busy()"
+                    (click)="shrink.preview()"
+                  >
+                    {{ t('focus.shrink') }}
+                  </button>
+                }
+                @if (shrink.notice(); as notice) {
+                  <span role="status">{{ t(notice) }}</span>
+                }
                 <button
                   type="button"
                   class="btn btn--primary"
@@ -624,6 +654,12 @@ export class FocusPage implements OnDestroy, OnInit {
   protected readonly t = this.i18n.t;
   protected readonly snapshot = this.state.snapshot;
   protected readonly task = this.state.currentTask;
+  protected readonly shrink = new ShrinkPreview(
+    focusLoopApi(),
+    (draft) =>
+      this.snapshot()?.session.id === draft.sessionId && this.task()?.id === draft.sourceTaskId,
+    () => this.state.refresh(),
+  );
   protected readonly ambientSound = this.state.ambientSound;
   private readonly timer = this.focusTimer.state;
   protected readonly CLOCK_RADIUS = CLOCK_RADIUS;
@@ -1160,6 +1196,7 @@ export class FocusPage implements OnDestroy, OnInit {
      * a copy of itself that nothing needed.
      */
     this.stuckOpen.set(false);
+    this.shrink.cancel();
     await this.state.dispatch('TASK_STARTED', { taskId });
     const sessionId = this.snapshot()?.session.id;
     if (sessionId === undefined) return;

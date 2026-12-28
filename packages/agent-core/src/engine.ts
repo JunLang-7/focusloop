@@ -1,4 +1,8 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
+import { isAdaptiveTaskDraft, type AdaptiveTaskDraft } from '@focusloop/shared-types';
+import { buildShrinkDraft, matchesShrinkContext } from './adaptive-task';
+import { applyAdaptiveTaskDraft } from './adaptive-apply';
 import type {
   AgentContext,
   AgentContextReport,
@@ -361,7 +365,82 @@ export class FocusLoopEngine {
    * in memory is not the deletion it claims to be.
    */
   discardTransientData(): void {
+    this.pendingShrink = null;
     this.transcript.clear();
+  }
+
+  private pendingShrink: { draft: AdaptiveTaskDraft; fingerprint: string } | null = null;
+
+  private shrinkFingerprint(context: AgentContext): string {
+    const { task, concept, material, learningState, session } = context;
+    return createHash('sha256')
+      .update(JSON.stringify([session.sessionId, task, concept, material, learningState]))
+      .digest('hex');
+  }
+
+  previewShrink(): AdaptiveTaskDraft | null {
+    this.pendingShrink = null;
+    const context = this.getAgentContext().context;
+    if (!context || !this.store.getActiveSession()?.session.currentTaskId) return null;
+    const proposal = buildShrinkDraft(context);
+    if (proposal.status !== 'suggested' || !isAdaptiveTaskDraft(proposal.draft)) return null;
+    this.pendingShrink = {
+      draft: structuredClone(proposal.draft),
+      fingerprint: this.shrinkFingerprint(context),
+    };
+    return proposal.draft;
+  }
+
+  confirmShrink(draft: AdaptiveTaskDraft): boolean {
+    const pending = this.pendingShrink;
+    if (!pending || !isDeepStrictEqual(draft, pending.draft)) return false;
+    this.pendingShrink = null;
+    return this.store.transaction(() => {
+      const session = this.store.getActiveSession()?.session;
+      if (!session?.currentTaskId || session.endedAt !== undefined) return false;
+      const context = this.getAgentContext().context;
+      const course = this.getCourse(session.courseId);
+      if (!context || !course || !matchesShrinkContext(draft, context)) return false;
+      const result = applyAdaptiveTaskDraft({
+        draft,
+        sessionTasks: course.microTasks,
+        currentTaskId: session.currentTaskId,
+        currentSessionId: session.id,
+        fingerprint: this.shrinkFingerprint(context),
+        expectedFingerprint: pending.fingerprint,
+        appliedFingerprints: this.store.listShrinks(session.id).map((row) => row.fingerprint),
+      });
+      if (result.status !== 'applied') return false;
+      this.store.saveShrink(draft, result.fingerprint);
+      return true;
+    })();
+  }
+
+  private withShrinks(course: Course): Course {
+    const session = this.store.getActiveSession()?.session;
+    if (!session || session.courseId !== course.id || session.endedAt !== undefined) return course;
+    const rows = this.store.listShrinks(session.id);
+    if (!rows.length) return course;
+    const microTasks = course.microTasks.map((task) => {
+      let current = task;
+      for (const { draft } of rows) {
+        if (
+          isAdaptiveTaskDraft(draft) &&
+          draft.sessionId === session.id &&
+          draft.sourceTaskId === task.id &&
+          draft.conceptId === task.conceptId &&
+          current.estimatedMinutes === draft.sourceEstimatedMinutes
+        ) {
+          current = {
+            ...current,
+            instructions: draft.focus.text,
+            estimatedMinutes: draft.estimatedMinutes,
+          };
+        }
+      }
+      return current;
+    });
+    return { ...course, microTasks };
   }
 
   // --------------------------------------------------------------- catalogue
@@ -370,14 +449,16 @@ export class FocusLoopEngine {
     const rewrite = this.activeTaskRewrite();
     const courses = this.store.listCourses();
     // A rewrite narrows one task for as long as the learner is on it; the stored row is untouched.
-    return rewrite === null ? courses : courses.map((course) => applyTaskRewrite(course, rewrite));
+    return courses.map((course) =>
+      this.withShrinks(rewrite === null ? course : applyTaskRewrite(course, rewrite)),
+    );
   }
 
   getCourse(courseId: string): Course | null {
     const course = this.store.getCourse(courseId);
     if (course === null) return null;
     const rewrite = this.activeTaskRewrite();
-    return rewrite === null ? course : applyTaskRewrite(course, rewrite);
+    return this.withShrinks(rewrite === null ? course : applyTaskRewrite(course, rewrite));
   }
 
   /**

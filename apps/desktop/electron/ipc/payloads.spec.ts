@@ -55,6 +55,7 @@ describe('the preload and the main process agree on every payload', () => {
       IPC_CHANNELS.getRuntimeInfo,
       IPC_CHANNELS.listCourses,
       IPC_CHANNELS.getCurrentSession,
+      IPC_CHANNELS.previewShrink,
       IPC_CHANNELS.getDashboard,
       IPC_CHANNELS.getSimulatorAvailability,
       IPC_CHANNELS.getBridgeInfo,

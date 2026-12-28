@@ -11,6 +11,7 @@ import type { EventRouter } from '../event-router';
 import { extractAnswerSource } from '../answer-source';
 import {
   parseConfirmProposal,
+  parseConfirmShrink,
   parseAnswerQuiz,
   parseAnswerSourcePath,
   parseCourseId,
@@ -139,6 +140,16 @@ export function createHandlers(service: FocusLoopService, router: EventRouter) {
       channel: IPC_CHANNELS.getCurrentSession,
       parse: parseNoArgs,
       handle: () => engine.getCurrentSession(),
+    }),
+    defineHandler({
+      channel: IPC_CHANNELS.previewShrink,
+      parse: parseNoArgs,
+      handle: () => service.previewShrink(),
+    }),
+    defineHandler({
+      channel: IPC_CHANNELS.confirmShrink,
+      parse: parseConfirmShrink,
+      handle: (draft) => service.confirmShrink(draft),
     }),
     defineHandler({
       channel: IPC_CHANNELS.getSessionProgress,

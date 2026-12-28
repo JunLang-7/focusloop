@@ -32,6 +32,7 @@ export interface TestEngine {
 
 export function createTestEngine(
   options: {
+    databasePath?: string;
     clock?: TestClock;
     providers?: ProviderSelection;
     stateConfig?: FocusLoopEngineOptions['stateConfig'];
@@ -40,7 +41,7 @@ export function createTestEngine(
     courseCopy?: FocusLoopEngineOptions['courseCopy'];
   } = {},
 ): TestEngine {
-  const db = openDatabase(':memory:');
+  const db = openDatabase(options.databasePath ?? ':memory:');
   const store = new FocusLoopStore(db);
   const clock = options.clock ?? createTestClock();
   const providers = options.providers ?? createProviderSelection(null);

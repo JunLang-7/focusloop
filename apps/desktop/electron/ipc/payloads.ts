@@ -1,4 +1,5 @@
 import type {
+  AdaptiveTaskDraft,
   ConfirmDeleteDataRequest,
   ConfirmProposalRequest,
   DispatchEventRequest,
@@ -46,6 +47,7 @@ import type {
  */
 export const payload = {
   none: (): undefined => undefined,
+  confirmShrink: (draft: AdaptiveTaskDraft): AdaptiveTaskDraft => draft,
   /**
    * The one builder whose value is a decision rather than data: it carries the learner's confirmation
    * through unchanged, so the field the validator insists on is the field the renderer had to supply.

@@ -1,4 +1,6 @@
 import {
+  isAdaptiveTaskDraft,
+  type AdaptiveTaskDraft,
   isAgentProposalKind,
   isClockFormat,
   isInsightRange,
@@ -586,6 +588,11 @@ export function parseSimulatorCommand(channel: string, value: unknown): Simulato
  * The renderer must never be able to reach Node directly, so every argument is
  * re-validated here even though TypeScript already types it.
  */
+export function parseConfirmShrink(channel: string, value: unknown): AdaptiveTaskDraft {
+  if (!isAdaptiveTaskDraft(value)) fail(channel, 'expected an adaptive task draft');
+  return value;
+}
+
 export function parseNoArgs(channel: string, value: unknown): void {
   if (value !== undefined && value !== null) {
     fail(channel, 'this channel takes no arguments');

@@ -1,8 +1,8 @@
-# Adaptive-task drafts (AG4 first slice)
+# Adaptive-task drafts and confirmed session adjustments
 
 Tracking: [#149](https://github.com/nianpingy-cpu/focusloop/issues/149), part of
-[#89](https://github.com/nianpingy-cpu/focusloop/issues/89). This is a read-only foundation, not
-complete task adaptation or an application-level feature.
+[#89](https://github.com/nianpingy-cpu/focusloop/issues/89) and
+[#308](https://github.com/nianpingy-cpu/focusloop/pull/308).
 
 ## What exists
 
@@ -68,18 +68,23 @@ accepts any focus that is genuinely grounded in the supplied context rather than
 `buildShrinkDraft` would pick. Use the builder's own output when that precision matters; both
 properties are pinned by a test so a change to either has to be deliberate.
 
-The existing `executeAgentProposal` records intent/audit; it does not apply task payloads. This slice
-does not register a new proposal kind, change that behavior, create an IPC channel, call the builder
-from the engine/UI, or mutate/persist a plan. A true confirmation marker is a requirement, not proof
-of confirmation.
+## Desktop confirmation and recovery
+
+On the focus screen, choose **Preview a smaller step** to see the source excerpt and time change.
+**Keep current step** dismisses the preview without a database write. **Use smaller step** sends
+the displayed draft to the main process. The engine compares it with its in-memory preview and
+rechecks the live session, task and learning context before applying it. If the task changed,
+request a fresh preview. Closing the app discards unconfirmed previews.
+
+Migration 0011 adds local SQLite table `session_shrinks`. Each confirmed record includes the
+draft (including the focus excerpt), session id and fingerprint. Reading the active course reapplies
+matching adjustments in order, including after offline restart. The original course stays intact
+and new sessions use the original tasks. Deleting the session cascades to its adjustments.
+No provider credentials or model calls are needed. See `apps/desktop-e2e/tests/shrink.spec.ts`.
 
 ## Next slices
 
-1. Learner preview/confirmation, decline handling, persisted task display and restart/resume restore.
-2. Split, modality change, plan reorder and targeted practice with their own validation and tests.
-
-`applyAdaptiveTaskDraft` computes the session-scoped list; persisting its result is the first slice
-above, and the caller still owns authorization and persistence.
+Split, modality change, plan reorder and targeted practice need their own validation and tests.
 
 Each slice closes only its sub-issue. The AG2 rescue slices now apply a confirmed draft for
 `MICRO_START` and `SIMPLIFY` (#171, #172): the engine proposes the rewrite through the confirmation
