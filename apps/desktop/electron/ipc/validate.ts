@@ -8,6 +8,8 @@ import {
   isMoodValue,
   isPresenceMode,
   isPresenceShortcut,
+  isPreparationMinutes,
+  type PreparationCommand,
   isReminderTime,
   MOOD_NOTE_MAX_CHARACTERS,
   isStuckReason,
@@ -84,6 +86,20 @@ function asRecord(channel: string, value: unknown): Record<string, unknown> {
     fail(channel, 'expected an object payload');
   }
   return value as Record<string, unknown>;
+}
+
+export function parsePreparation(channel: string, value: unknown): PreparationCommand {
+  const { command } = asRecord(channel, value);
+  if (
+    command === 'open' ||
+    command === 'focus' ||
+    command === 'close' ||
+    command === 'pair' ||
+    command === 'unpair' ||
+    isPreparationMinutes(command)
+  )
+    return command;
+  return fail(channel, 'invalid preparation command');
 }
 
 function asString(channel: string, record: Record<string, unknown>, key: string): string {

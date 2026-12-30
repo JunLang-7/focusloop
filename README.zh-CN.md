@@ -14,12 +14,13 @@
 
 [安装](#安装) · [快速开始](#快速开始) · [工作原理](#工作原理) · [文档](#文档) · [参与贡献](#参与贡献)
 
-> v0.1 演示版 · Electron + Angular 桌面端 · 可选 MV3 浏览器扩展 · 所有数据都留在你的电脑上。
+> v0.1 演示版 · Electron + Angular 桌面端 · 可选 MV3 浏览器扩展 · 可选手机计时联动，课程和学习记录留在电脑上。
 
 FocusLoop **不做 ADHD 诊断**,也不评估临床严重程度。它只观察「学习交互」:开始了吗?还在吗?思路停在哪?被打断后,它不会催你"保持专注",而是给你一张 **接续卡(Resume Card)**:刚才在做什么、已完成什么、还有什么未解决、下一步是什么。
 
 ## 功能
 
+- **[专注前计时](docs/phone-preparation.md)**：打开电脑或手机上的 FocusLoop 自动计时，默认 5 分钟后提醒。iPhone 和安卓可在同一 Wi-Fi 下与电脑扫码配对，任一端开始专注即停止准备计时。
 - **微任务**:把课程或你自己的 `.txt` / `.md` 笔记拆成 3–5 个、每个几分钟的小任务。
 - **专注会话与实时检查点**:持续保存当前概念、目标、已掌握内容、未解决问题和下一步最佳行动。
 - **中断检测**:基于规则的 8 状态引擎识别窗口失焦或空闲;你离开期间不会弹出任何提示。
@@ -39,7 +40,9 @@ FocusLoop **不做 ADHD 诊断**,也不评估临床严重程度。它只观察�
 | macOS (Apple Silicon) | `FocusLoop-Setup-arm64.dmg` |
 | macOS (Intel)         | `FocusLoop-Setup-x64.dmg`   |
 
-两个安装包都没有 Developer ID 签名：macOS 首次启动需右键 → **打开** 以绕过 Gatekeeper，Windows 则需在 SmartScreen 提示中选择继续。从源码构建见[开发指南](docs/development.md#package)(英文)。
+支持[手机端](docs/phone-preparation.md)的版本还提供已签名的安卓安装包 `FocusLoop-Android.apk` 和 iPhone 真机包 `FocusLoop-iOS-unsigned.ipa`。IPA 安装前需自行完成 Apple 签名。两端都无需 Expo Go。
+
+桌面安装包没有 Developer ID 签名。macOS 首次启动需右键 → **打开** 以绕过 Gatekeeper，Windows 则需在 SmartScreen 提示中选择继续。从源码构建见[开发指南](docs/development.md#package)(英文)。
 
 Windows 版本的代码签名见 [代码签名策略](docs/code-signing-policy.md)(英文)。
 
@@ -78,16 +81,16 @@ flowchart LR
 3. **渲染进程被隔离。** 启用 `contextIsolation` 与 `sandbox`,禁用 Node 集成,IPC 通道白名单封闭,并重新校验每个参数。
 4. **隐私由权限模型保证。** 扩展不申请任何页面访问权限,因此无法读取 URL、标题、页面文本、表单输入或 Cookie。
 
-| 路径        | 内容                                                                                                                                                 |
-| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `apps/`     | `desktop`(Electron + Angular)、`desktop-e2e`(Playwright)、`extension`(Chrome/Edge MV3)                                                               |
-| `packages/` | `shared-types`、`learning-state`、`continuity`、`intervention-policy`、`material-parser`、`agent-core`、`persistence`、`llm-provider`、`agent-evals` |
+| 路径        | 内容                                                                                                                                                               |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `apps/`     | `desktop`(Electron + Angular)、`mobile`（Expo 计时端）、`desktop-e2e`(Playwright)、`extension`(Chrome/Edge MV3)                                                    |
+| `packages/` | `shared-types`、`phone-link`、`learning-state`、`continuity`、`intervention-policy`、`material-parser`、`agent-core`、`persistence`、`llm-provider`、`agent-evals` |
 
 ## 隐私
 
-无账号,无遥测、分析或崩溃上报。数据存放在操作系统用户数据目录下的本地 SQLite 数据库。浏览器桥只绑定 `127.0.0.1`,需要每次运行的令牌,且只接受经过严格校验的元数据。导入的资料绝不上传。完整声明见 [docs/privacy.md](docs/privacy.md)(英文)。
+无账号,无遥测、分析或崩溃上报。桌面数据保存在本地 SQLite 数据库。手机配对默认关闭，开启后仅向配对设备同步当前轮次时间与提醒间隔。浏览器桥只绑定 `127.0.0.1`,需要每次运行的令牌,且只接受经过严格校验的元数据。导入的资料绝不上传。完整声明见 [docs/privacy.md](docs/privacy.md)(英文)。
 
-**v0.1 不包含:** 诊断、摄像头/眼动/麦克风、移动端、账号、中心服务器、协作、强化学习。
+**v0.1 不包含:** 诊断、摄像头/眼动/麦克风、完整移动学习端、账号、中心服务器、协作、强化学习。
 
 ## 代码签名策略(Code signing policy)
 

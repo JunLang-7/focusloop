@@ -6,8 +6,8 @@ assumption that such a tool is only usable if it is obviously, verifiably privat
 ## The short version
 
 - No account. No sign-in. No telemetry. No analytics. No crash reporting. No ads.
-- No central server. There is nothing to send data to.
-- Everything is stored in one SQLite file in your OS user-data directory.
+- No central server. Local timer pairing is off by default.
+- The desktop stores preparation records in its local SQLite database. The phone keeps its own history.
 - The optional model provider is off unless you supply a key yourself.
 - The browser extension cannot read page content, because it does not request permission to.
 
@@ -48,7 +48,7 @@ The database lives at:
 - macOS: `~/Library/Application Support/FocusLoop/focusloop.sqlite`
 - Linux: `~/.config/FocusLoop/focusloop.sqlite`
 
-Deleting that file removes everything FocusLoop knows. You do not have to go looking for it: the
+Deleting that file removes the desktop’s study records. The phone’s local history is separate. You do not have to go looking for it: the
 sidebar footer shows this directory under **Your data**, with **Open folder** and **Delete
 everything** beside it. The path there is read from Electron's `app.getPath('userData')`, so it is the
 directory the running app is using rather than a path copied into this document.
@@ -66,7 +66,7 @@ things the operating system already exposes to it:
 Neither reads a page, a keystroke, a window title or a screenshot, and neither leaves the machine:
 what is stored is the same learning event as before — an event type, a timestamp and how long you were
 away. The browser extension adds tab-level detail on top of this and is optional. This is why the
-promise above is "no camera, no microphone, no eye tracking, no screen recording" and not "no
+desktop promise above is "no camera, no microphone, no eye tracking, no screen recording" and not "no
 observation": the app knows _that_ you left, which is the minimum needed to help you come back, and
 nothing about where you went.
 
@@ -86,8 +86,16 @@ Uninstalling leaves the file in place on purpose, so a reinstall does not lose y
 - No page content, no page titles, no URLs.
 - No keystrokes, no form values, no clipboard.
 - No cookies, no browsing history, no bookmarks.
-- No camera, no microphone, no eye tracking, no screen recording.
+- No microphone, eye tracking or screen recording. Only the mobile QR scanner uses the camera, on request.
 - No device fingerprints, no location, no contacts.
+
+## Optional phone timer
+
+The desktop stores the current preparation timer, the last 20 completed preparation times and the last reminder marker in SQLite. The mobile companion stores its timer and history in AsyncStorage. Timing uses elapsed wall-clock time, including time away from the app. Neither client receives the phone’s unlock events, app names or usage history.
+
+Choosing **Enable local pairing** starts a separate WebSocket listener on a private IPv4 interface on TCP port 47826. It stays enabled across launches until you turn it off. The phone uses the camera only to read a pairing QR locally. FocusLoop saves no image. The QR holds the address and a random shared secret. Keep it private. The desktop stores the secret in its SQLite profile and the phone uses SecureStore.
+
+Only the current round’s timestamps, including the previous close and last interval adjustment, and the reminder interval are exchanged. The socket uses fresh greetings and authenticated encrypted messages with XChaCha20-Poly1305. No course, material, transcript or history list is sent. Notifications are scheduled locally. Turning pairing off on desktop closes the listener and invalidates the code. Unpair on the phone to forget its copy. Clear history on each device separately. [Setup and limitations](phone-preparation.md).
 
 ## The browser bridge
 
@@ -111,7 +119,7 @@ The tracker's entire state is `{ learningTabId, awaySince, idleSince }` — thre
 
 Transport is equally constrained:
 
-- The desktop binds a WebSocket server to **`127.0.0.1` only**. It is not reachable from the network.
+- The extension bridge binds its WebSocket server to **`127.0.0.1` only**. It is not reachable from the network.
 - Every message must carry a **per-run token**, compared in constant time. The token is regenerated
   each launch and shown to you in the app so you can paste it into the extension.
 - Every message is **schema-validated**. Unknown fields are dropped, an oversized message is

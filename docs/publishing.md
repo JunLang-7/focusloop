@@ -56,30 +56,49 @@ already pushed needs a force-push. For a demo tag that is rarely worth it.
 
 ## Distributing the installers
 
-`dist/` and `release/` are gitignored, so the ~125 MB installers and the built bundles stay out of
-the repository. `.github/workflows/release.yml` builds them and attaches them; a manual release is
-only the fallback:
+Push a version tag such as `v0.2.0-alpha.2` to build a **draft** release. Review the
+draft before making it public. The release workflow builds all seven downloads from that
+commit and attaches `SHA256SUMS.txt` for the final files.
 
-```bash
-gh release create v0.2.0 \
-  apps/desktop/release/FocusLoop-Setup-x64.exe \
-  apps/desktop/release/FocusLoop-Setup-arm64.exe \
-  apps/desktop/release/FocusLoop-Setup-arm64.dmg \
-  apps/desktop/release/FocusLoop-Setup-x64.dmg \
-  apps/extension/release/focusloop-extension.zip \
-  SHA256SUMS.txt \
-  --title "FocusLoop v0.2.0" \
-  --notes-file CHANGELOG.md
-```
+| Platform                       | Download                     |
+| ------------------------------ | ---------------------------- |
+| Windows (x64)                  | `FocusLoop-Setup-x64.exe`    |
+| Windows on ARM                 | `FocusLoop-Setup-arm64.exe`  |
+| macOS (Apple Silicon)          | `FocusLoop-Setup-arm64.dmg`  |
+| macOS (Intel)                  | `FocusLoop-Setup-x64.dmg`    |
+| Android, release-signed        | `FocusLoop-Android.apk`      |
+| iPhone, requires Apple signing | `FocusLoop-iOS-unsigned.ipa` |
+| Browser extension              | `focusloop-extension.zip`    |
 
-Four installers, because the release covers two operating systems and two architectures each:
+### Mobile packages and signing
 
-| Platform              | Artefact                    |
-| --------------------- | --------------------------- |
-| Windows (x64)         | `FocusLoop-Setup-x64.exe`   |
-| Windows on ARM        | `FocusLoop-Setup-arm64.exe` |
-| macOS (Apple Silicon) | `FocusLoop-Setup-arm64.dmg` |
-| macOS (Intel)         | `FocusLoop-Setup-x64.dmg`   |
+Release runs the same two native build scripts as the standalone workflows. Both packages
+include their application code and assets. Neither requires Expo Go. The numeric part of the
+tag supplies the mobile version, for example `0.2.0` for `v0.2.0-alpha.2`. The Release workflow
+run number plus one supplies the Android version code and iOS build number. The original
+standalone packages used build 1. A branch rehearsal reads the root package version.
+
+Before the first tagged release, a repository administrator should create the
+`android-release` [GitHub environment](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments),
+restrict it to protected release tags matching `v*`, and enable reviewer approval. Configure
+the following values in that environment.
+
+| Setting                     | Type     | Value                                              |
+| --------------------------- | -------- | -------------------------------------------------- |
+| `ANDROID_KEYSTORE_BASE64`   | Secret   | Single-line base64 of the release PKCS#12 keystore |
+| `ANDROID_KEYSTORE_PASSWORD` | Secret   | Password shared by the keystore and key            |
+| `ANDROID_KEY_ALIAS`         | Variable | Key alias, defaults to `focusloop`                 |
+
+Keep a secure backup of the original signing key. Updates to an existing Android installation
+need the same signing identity. The signing job runs on a separate runner after CI, deep checks
+and native builds pass. It verifies the signed APK and its alignment. Missing or invalid
+credentials stop the release. Never attach the unsigned Android intermediate to a release.
+
+The iPhone download targets physical devices. It contains no provisioning profile. Installing
+it requires Apple signing of the application and its embedded frameworks with the appropriate
+credentials and provisioning profile. The release workflow requires no Apple signing secrets.
+
+### Desktop downloads
 
 The arch flags are not optional. `electron-builder` builds only the architecture of the machine it
 runs on unless told otherwise, so leaving them off produces one installer and drops the other from
@@ -103,19 +122,18 @@ entitlements file.
 The Windows builds set `signExecutable: false`, which keeps the icon and version metadata while
 leaving the signing toolchain out of the build.
 
-`SHA256SUMS.txt` is written by `.github/workflows/release.yml` at release time and attached to the
-release. It is deliberately **not** committed: the repository would then carry checksums for the
-four binaries it does not contain, and a local release run would rewrite a tracked file. The
-README's "verify your download against `SHA256SUMS.txt`" refers to the copy attached to the release.
+### Rehearsing a release
 
-Until that runs, the **Install** link in the README leads to an empty releases page. The repository
-is public, so a published release is visible to anyone.
+Run **Actions → Release → Run workflow** to exercise the gates, packaging, signing and
+checksums. Even if you select a tag, this manual run only uploads the `focusloop-release`
+artifact. The `android-rehearsal` environment needs no release key. Each run creates a
+disposable test key and names its APK `FocusLoop-Android-rehearsal.apk`. Use a clean test
+device for this APK because the test signature changes each run.
 
-The same workflow can be rehearsed by hand: **Actions → Release → Run workflow**. A dispatched run
-executes every gate, packaging and checksum step and stops before publishing — a release cannot be
-attached to a branch — and uploads all four installers, the extension zip and `SHA256SUMS.txt` to
-the run instead. That is the only way to exercise the NSIS installers and the dmg images without
-pushing a tag.
+Extract the rehearsal artifact and run `sha256sum -c SHA256SUMS.txt` in its directory.
+The seven entries include the test-signed APK and the unsigned IPA. For a tagged release
+the manifest covers the production-signed APK instead. The checksum file and packages
+are generated outputs and stay out of Git.
 
 ## What a release must pass
 
@@ -137,7 +155,8 @@ rather than at the next release, and a release cannot pass a gate the nightly ru
 | ↳ `soak-unit`     | the unit suite passes five consecutive runs on all three OSes — a rare stall cannot hide behind one green run      |
 | ↳ `soak-e2e`      | the golden path passes three consecutive runs on Windows and macOS                                                 |
 | ↳ `llm-live`      | the shipped adapters still reach a real provider                                                                   |
-| `package-*`       | four installers build, one per OS/architecture                                                                     |
+| `package-*`       | the four desktop installers, browser extension, Android APK and iPhone IPA build                                   |
+| `sign-android`    | APK signature and 16 KB alignment pass verification                                                                |
 | `smoke-windows`   | each installer silently installs and leaves a runnable app                                                         |
 | `smoke-macos`     | each dmg mounts and contains a complete, correctly-architected app bundle                                          |
 

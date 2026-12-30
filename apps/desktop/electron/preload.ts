@@ -5,6 +5,7 @@ import {
   type AgentMemoryWindow,
   type DispatchEventResponse,
   type FocusLoopApi,
+  type PreparationView,
 } from '@focusloop/shared-types';
 import { payload } from './ipc/payloads';
 
@@ -144,6 +145,16 @@ const api: FocusLoopApi = {
         request.presenceMuted,
       ),
     ),
+  getPreparation: () => ipcRenderer.invoke(IPC_CHANNELS.getPreparation, payload.none()),
+  changePreparation: (command) =>
+    ipcRenderer.invoke(IPC_CHANNELS.changePreparation, payload.preparation(command)),
+  onPreparation: (listener) => {
+    const handler = (_event: unknown, view: PreparationView) => listener(view);
+    ipcRenderer.on(IPC_CHANNELS.onPreparation, handler);
+    return () => {
+      ipcRenderer.removeListener(IPC_CHANNELS.onPreparation, handler);
+    };
+  },
   getPresenceLog: () => ipcRenderer.invoke(IPC_CHANNELS.getPresenceLog, payload.none()),
   clearPresenceLog: () => ipcRenderer.invoke(IPC_CHANNELS.clearPresenceLog, payload.none()),
 
