@@ -568,6 +568,7 @@ const en = {
   'usage.stats': 'Most used today · used / daily limit',
   'usage.remaining': '{min}m {sec}s left',
   'usage.exhausted': 'Daily budget spent',
+  'usage.extend': 'Add 5 min today',
   'usage.overlap': 'Group totals include individual apps and sites.',
   'more.subtitle': 'Manage your time and review your week.',
   'usage.details': 'How tracking works and data controls',

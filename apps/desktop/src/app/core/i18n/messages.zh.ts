@@ -510,6 +510,7 @@ export const zh: Record<MessageKey, string> = {
   'usage.stats': '今日用时排行 · 已用 / 每日限额',
   'usage.remaining': '剩余 {min} 分 {sec} 秒',
   'usage.exhausted': '今日额度已用完',
+  'usage.extend': '仅今天加 5 分钟',
   'usage.overlap': '分组统计包含单个应用和网站的用时。',
   'more.subtitle': '管理使用时间，回顾本周专注情况。',
   'usage.details': '计时方式与数据管理',

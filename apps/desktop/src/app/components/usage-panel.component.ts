@@ -157,11 +157,22 @@ import { remainingSeconds, usageKey, usageRows } from '../core/usage-view';
               </span>
               <button
                 class="btn btn--small"
-                (click)="edit(row.key, row.limit); duration.focus(); duration.select()"
+                (click)="
+                  edit(row.key, d.settings.limits[row.key]); duration.focus(); duration.select()
+                "
               >
                 {{ t(row.limit ? 'usage.edit' : 'usage.save') }}
               </button>
               @if (row.limit) {
+                @if (d.settings.enabled && row.limit <= 1435 && remaining(row) === 0) {
+                  <button
+                    class="btn btn--small"
+                    [disabled]="busy()"
+                    (click)="write(undefined, row.key)"
+                  >
+                    {{ t('usage.extend') }}
+                  </button>
+                }
                 <button
                   class="btn btn--small"
                   [disabled]="busy()"
@@ -283,14 +294,20 @@ export class UsagePanelComponent implements OnInit, OnDestroy {
     if (window.confirm(this.t('usage.confirm'))) void this.write();
   }
 
-  private async write(settings?: UsageSettings): Promise<void> {
+  protected async write(settings?: UsageSettings, extension?: string): Promise<void> {
     if (this.busy()) return;
     this.busy.set(true);
     this.error.set(null);
     this.revision++;
     try {
       const api = focusLoopApi();
-      this.data.set(await (settings ? api.setUsage(settings) : api.clearUsage()));
+      this.data.set(
+        await (extension !== undefined
+          ? api.extendUsage(extension)
+          : settings
+            ? api.setUsage(settings)
+            : api.clearUsage()),
+      );
     } catch {
       this.error.set('usage.failed');
     } finally {

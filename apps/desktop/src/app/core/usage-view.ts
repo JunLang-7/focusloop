@@ -39,7 +39,9 @@ export function usageRows(snapshot: UsageSnapshot) {
   const ranked = [...keys].sort((a, b) => (totals.get(b) ?? 0) - (totals.get(a) ?? 0));
   return ranked.map((key) => {
     const seconds = Math.floor((totals.get(key) ?? 0) / 1000);
-    return { key, limit: limits[key], min: Math.floor(seconds / 60), sec: seconds % 60 };
+    const base = limits[key];
+    const limit = base ? Math.min(1440, base + (snapshot.extraMinutes?.[key] ?? 0)) : undefined;
+    return { key, limit, min: Math.floor(seconds / 60), sec: seconds % 60 };
   });
 }
 

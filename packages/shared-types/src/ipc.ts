@@ -123,6 +123,7 @@ export const IPC_CHANNELS = {
   getUsage: 'focusloop:usage:get',
   setUsage: 'focusloop:usage:set',
   clearUsage: 'focusloop:usage:clear',
+  extendUsage: 'focusloop:usage:extend',
   getModelSettings: 'focusloop:model:settings',
   getLlmSettings: 'focusloop:llm:settings',
   saveLlmProvider: 'focusloop:llm:save-provider',
@@ -542,6 +543,7 @@ export interface FocusLoopApi {
   getUsage(): Promise<UsageSnapshot>;
   setUsage(settings: UsageSettings): Promise<UsageSnapshot>;
   clearUsage(): Promise<UsageSnapshot>;
+  extendUsage(key: string): Promise<UsageSnapshot>;
 
   /** Runtime identity and non-secret provider configuration. */
   getModelSettings(): Promise<ModelSettings>;

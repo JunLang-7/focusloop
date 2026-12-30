@@ -393,6 +393,15 @@ export function createHandlers(
       handle: (settings) => requireUsage().configure(settings),
     }),
     defineHandler({
+      channel: IPC_CHANNELS.extendUsage,
+      parse: (channel: string, value: unknown) => {
+        if (typeof value !== 'string') throw new Error('Invalid usage key');
+        parseUsageSettings(channel, { enabled: true, limits: { [value]: 1 } });
+        return value;
+      },
+      handle: (key) => requireUsage().extend(key),
+    }),
+    defineHandler({
       channel: IPC_CHANNELS.clearUsage,
       parse: parseNoArgs,
       handle: () => requireUsage().clear(),

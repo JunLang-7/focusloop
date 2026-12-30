@@ -82,7 +82,7 @@ export function addUsage(usedMs: Totals, exe: string, host: string, ms: number):
   if (site === 'douyin.com') add('group:douyin');
 }
 
-function reached(settings: UsageSettings, usedMs: Totals, key: string): boolean {
+export function reached(settings: UsageSettings, usedMs: Totals, key: string): boolean {
   const minutes = settings.limits[key] ?? 0;
   if (!settings.enabled || !(minutes >= 1 && minutes <= 1440)) return false;
   let total = usedMs[key] ?? 0;

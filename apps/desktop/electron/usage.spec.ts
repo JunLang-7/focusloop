@@ -29,6 +29,27 @@ function fixture() {
   return { tick, app, open, minimize, stop };
 }
 
+it('extends both Douyin surfaces for today only and restores blocking at the new limit', () => {
+  const { app, tick, open, minimize } = fixture();
+  tick('douyin.exe');
+  for (let i = 0; i < 60; i++) tick('douyin.exe');
+  expect(app.browser('edge', '')).toContain('douyin.com');
+  expect(() => app.extend('app:other.exe')).toThrow();
+  expect(app.extend('group:douyin').settings.limits['group:douyin']).toBe(1);
+  expect(() => app.extend('group:douyin')).toThrow();
+  app.dispose();
+  const next = open();
+  expect(next.browser('chrome', '')).toEqual([]);
+  tick('douyin.exe');
+  for (let i = 0; i < 299; i++) tick('douyin.exe');
+  expect(minimize).toHaveBeenCalledTimes(1);
+  tick('douyin.exe');
+  expect(minimize).toHaveBeenCalledTimes(2);
+  expect(next.browser('chrome', '')).toContain('douyin.com');
+  tick('douyin.exe', 86400000);
+  expect(next.snapshot().extraMinutes).toEqual({});
+});
+
 it('shares one clock across native and web video, persists limits and enforces re-entry', () => {
   const { app, tick, open, minimize, stop } = fixture();
   tick('douyin.exe');

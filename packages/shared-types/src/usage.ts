@@ -9,6 +9,7 @@ export interface UsageSnapshot {
   settings: UsageSettings;
   day: string;
   usedMs: Record<string, number>;
+  extraMinutes?: Record<string, number>;
   status: string;
   connectedBrowsers: string[];
 }

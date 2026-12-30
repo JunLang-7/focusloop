@@ -1,4 +1,4 @@
-import { addUsage, blockedSites, limitedApp } from '@focusloop/agent-core';
+import { addUsage, blockedSites, limitedApp, reached } from '@focusloop/agent-core';
 import type { UsageSettings, UsageSnapshot } from '@focusloop/shared-types';
 import { watchForeground } from './windows-usage';
 
@@ -6,6 +6,7 @@ export interface UsageController {
   snapshot(): UsageSnapshot;
   configure(settings: UsageSettings): UsageSnapshot;
   clear(): UsageSnapshot;
+  extend(key: string): UsageSnapshot;
   reset?(): void;
   browser(browser: string, host: string): string[];
   dispose(): void;
@@ -38,6 +39,16 @@ export function createUsage(
   let settings = off();
   let day = dayOf(now());
   let usedMs: Record<string, number> = {};
+  let extraMinutes: Record<string, number> = {};
+  function effective() {
+    const limits = { ...settings.limits };
+    for (const [key, extra] of Object.entries(extraMinutes)) {
+      const base = limits[key];
+      if (base && Number.isSafeInteger(extra) && extra > 0)
+        limits[key] = Math.min(1440, base + extra);
+    }
+    return { enabled: settings.enabled, limits };
+  }
   let status = 'disabled';
   let stop: (() => void) | undefined;
   let last: number | undefined;
@@ -46,11 +57,12 @@ export function createUsage(
   function resetDay(t: number) {
     if (day === dayOf(t)) return;
     day = dayOf(t);
+    extraMinutes = {};
     usedMs = {};
     last = undefined;
   }
   function persist() {
-    store.setMeta(TOTALS, JSON.stringify({ day, usedMs }));
+    store.setMeta(TOTALS, JSON.stringify({ day, usedMs, extraMinutes }));
   }
   function disable() {
     generation++;
@@ -80,6 +92,7 @@ export function createUsage(
           if (!store.getMeta(PREF)) {
             disable();
             settings = off();
+            extraMinutes = {};
             usedMs = {};
             return;
           }
@@ -99,7 +112,7 @@ export function createUsage(
             addUsage(usedMs, name, fresh(browser, t)?.host ?? '', dt);
             persist();
           }
-          if (limitedApp(settings, usedMs, name)) limit();
+          if (limitedApp(effective(), usedMs, name)) limit();
         } catch {
           last = undefined;
           status = 'unavailable';
@@ -115,6 +128,8 @@ export function createUsage(
   }
   try {
     const data = JSON.parse(store.getMeta(TOTALS) ?? 'null');
+    if (data?.day === day && data.extraMinutes && typeof data.extraMinutes === 'object')
+      extraMinutes = data.extraMinutes;
     if (data?.day === day && data.usedMs && typeof data.usedMs === 'object') usedMs = data.usedMs;
     const prefs = JSON.parse(store.getMeta(PREF) ?? 'null');
     if (prefs?.enabled === true && prefs.limits && typeof prefs.limits === 'object')
@@ -131,6 +146,7 @@ export function createUsage(
       day,
       settings: structuredClone(settings),
       usedMs: { ...usedMs },
+      extraMinutes: { ...extraMinutes },
       status,
       connectedBrowsers: [...tabs.keys()].filter((b) => fresh(b, t)),
     };
@@ -138,6 +154,11 @@ export function createUsage(
   return {
     snapshot,
     configure(next) {
+      resetDay(now());
+      for (const key of Object.keys(extraMinutes)) {
+        if (next.limits[key] !== settings.limits[key]) delete extraMinutes[key];
+      }
+      persist();
       store.setMeta(PREF, JSON.stringify(next));
       const changed = next.enabled !== settings.enabled;
       settings = structuredClone(next);
@@ -147,7 +168,26 @@ export function createUsage(
       }
       return snapshot();
     },
+    extend(key) {
+      resetDay(now());
+      const policy = effective();
+      const current = policy.limits[key];
+      if (
+        !supported ||
+        !settings.enabled ||
+        !Object.hasOwn(settings.limits, key) ||
+        !current ||
+        current > 1435 ||
+        !reached(policy, usedMs, key)
+      )
+        throw new Error('Cannot extend this budget');
+      const next = { ...extraMinutes, [key]: (extraMinutes[key] ?? 0) + 5 };
+      store.setMeta(TOTALS, JSON.stringify({ day, usedMs, extraMinutes: next }));
+      extraMinutes = next;
+      return snapshot();
+    },
     clear() {
+      extraMinutes = {};
       usedMs = {};
       last = undefined;
       tabs.clear();
@@ -159,9 +199,10 @@ export function createUsage(
       const t = now();
       resetDay(t);
       tabs.set(browser, { host, at: t });
-      return blockedSites(settings, usedMs, browser);
+      return blockedSites(effective(), usedMs, browser);
     },
     reset() {
+      extraMinutes = {};
       disable();
       settings = off();
       usedMs = {};
