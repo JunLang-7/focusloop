@@ -40,7 +40,9 @@ FocusLoop **不做 ADHD 诊断**,也不评估临床严重程度。它只观察�
 | macOS (Apple Silicon) | `FocusLoop-Setup-arm64.dmg` |
 | macOS (Intel)         | `FocusLoop-Setup-x64.dmg`   |
 
-两个安装包都没有 Developer ID 签名：macOS 首次启动需右键 → **打开** 以绕过 Gatekeeper，Windows 则需在 SmartScreen 提示中选择继续。从源码构建见[开发指南](docs/development.md#package)(英文)。
+支持[手机端](docs/phone-preparation.md)的版本还提供已签名的安卓安装包 `FocusLoop-Android.apk` 和 iPhone 真机包 `FocusLoop-iOS-unsigned.ipa`。IPA 安装前需自行完成 Apple 签名。两端都无需 Expo Go。
+
+桌面安装包没有 Developer ID 签名。macOS 首次启动需右键 → **打开** 以绕过 Gatekeeper，Windows 则需在 SmartScreen 提示中选择继续。从源码构建见[开发指南](docs/development.md#package)(英文)。
 
 Windows 版本的代码签名见 [代码签名策略](docs/code-signing-policy.md)(英文)。
 
