@@ -8,6 +8,7 @@ import { createSystemReminder } from './reminders/system-reminder';
 import { createEventRouter } from './event-router';
 import { createService, startBridge } from './service';
 import { createPresenceController } from './presence';
+import { createUsage } from './usage';
 import { createPresenceSampler } from './presence-sampler';
 import { appIconPath } from './app-icon';
 import {
@@ -122,19 +123,25 @@ async function bootstrap(): Promise<void> {
   router.onPublish((response) => presence.handlePublish(response));
   presence.reconcile();
 
-  const disposeIpc = registerIpcHandlers(service, router, {
-    sync: () => presence.reconcile(),
-    clear: () => {
-      presenceSampler.clear();
-      presence.clearCounts();
+  const usage = createUsage(service.store);
+  const disposeIpc = registerIpcHandlers(
+    service,
+    router,
+    {
+      sync: () => presence.reconcile(),
+      clear: () => {
+        presenceSampler.clear();
+        presence.clearCounts();
+      },
+      log: () => ({
+        sessions: presenceSampler.log(),
+        ...presence.counts(),
+        shortcutRegistered: presence.shortcutRegistered(),
+      }),
     },
-    log: () => ({
-      sessions: presenceSampler.log(),
-      ...presence.counts(),
-      shortcutRegistered: presence.shortcutRegistered(),
-    }),
-  });
-  await startBridge(service, router);
+    usage,
+  );
+  await startBridge(service, router, usage);
 
   const isDev = isDevelopment();
   const devServerUrl = process.env['FOCUSLOOP_RENDERER_URL'];
@@ -223,6 +230,7 @@ async function bootstrap(): Promise<void> {
     sensor.dispose();
     presence.dispose();
     presenceSampler.dispose();
+    usage.dispose();
     disposeIpc();
     service.dispose();
   });

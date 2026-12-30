@@ -1,0 +1,14 @@
+/** Daily limits in minutes, keyed by app, site or group. */
+export interface UsageSettings {
+  enabled: boolean;
+  limits: Record<string, number>;
+}
+
+/** Local foreground totals. Groups overlap the individual rows. */
+export interface UsageSnapshot {
+  settings: UsageSettings;
+  day: string;
+  usedMs: Record<string, number>;
+  status: string;
+  connectedBrowsers: string[];
+}

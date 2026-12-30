@@ -39,6 +39,7 @@ import {
   parseSetReminderTime,
   parseSetClockFormat,
   parseSetPresenceMode,
+  parseUsageSettings,
   parseSaveProvider,
   parseProviderId,
   parseSelectModel,
@@ -51,6 +52,7 @@ import {
   parseMemoryList,
   parsePreferenceDelete,
 } from './validate';
+import type { UsageController } from '../usage';
 
 interface Handler<TPayload, TResult> {
   readonly channel: string;
@@ -69,7 +71,12 @@ export function createHandlers(
   service: FocusLoopService,
   router: EventRouter,
   presence: PresenceLogSource = { log: () => emptyPresenceLog() },
+  usage?: UsageController,
 ) {
+  function requireUsage() {
+    if (!usage) throw new Error('Usage controller unavailable');
+    return usage;
+  }
   const { engine } = service;
   const syncSettings = (settings: ReturnType<typeof engine.getSettings>) => {
     presence.sync?.();
@@ -366,6 +373,21 @@ export function createHandlers(
       parse: parseNoArgs,
       handle: () => presence.clear?.(),
     }),
+    defineHandler({
+      channel: IPC_CHANNELS.getUsage,
+      parse: parseNoArgs,
+      handle: () => requireUsage().snapshot(),
+    }),
+    defineHandler({
+      channel: IPC_CHANNELS.setUsage,
+      parse: parseUsageSettings,
+      handle: (settings) => requireUsage().configure(settings),
+    }),
+    defineHandler({
+      channel: IPC_CHANNELS.clearUsage,
+      parse: parseNoArgs,
+      handle: () => requireUsage().clear(),
+    }),
     /*
      * The experiment's own readout. The sampler and the notification counters live in the main
      * process, not in the engine, so they reach the renderer through the same closed channel list
@@ -443,6 +465,7 @@ export function createHandlers(
       parse: parseDeleteAllData,
       handle: async () => {
         const outcome = await service.deleteAllData();
+        if (outcome.ok) usage?.reset?.();
         /*
          * Deleting everything returns the app to a first-run state, which means the questionnaire would
          * come back. A launch that asked to skip it (the e2e harness) keeps skipping: the flag belongs to
@@ -605,8 +628,9 @@ export function registerIpcHandlers(
   service: FocusLoopService,
   router: EventRouter,
   presence?: PresenceLogSource,
+  usage?: UsageController,
 ): () => void {
-  const handlers = createHandlers(service, router, presence);
+  const handlers = createHandlers(service, router, presence, usage);
 
   for (const handler of handlers) {
     ipcMain.handle(handler.channel, async (event, rawPayload) => {

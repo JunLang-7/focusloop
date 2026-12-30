@@ -31,6 +31,7 @@ await build({
 const manifest = JSON.parse(readFileSync(join(root, 'manifest.json'), 'utf8'));
 writeFileSync(join(dist, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
 cpSync(join(root, 'src', 'popup.html'), join(dist, 'popup.html'));
+cpSync(join(root, 'src', 'blocked.html'), join(dist, 'blocked.html'));
 
 if (shouldZip) {
   const releaseDir = join(root, 'release');

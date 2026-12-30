@@ -146,6 +146,9 @@ const api: FocusLoopApi = {
     ),
   getPresenceLog: () => ipcRenderer.invoke(IPC_CHANNELS.getPresenceLog, payload.none()),
   clearPresenceLog: () => ipcRenderer.invoke(IPC_CHANNELS.clearPresenceLog, payload.none()),
+  getUsage: () => ipcRenderer.invoke(IPC_CHANNELS.getUsage, payload.none()),
+  setUsage: (settings) => ipcRenderer.invoke(IPC_CHANNELS.setUsage, settings),
+  clearUsage: () => ipcRenderer.invoke(IPC_CHANNELS.clearUsage, payload.none()),
 
   getModelSettings: () => ipcRenderer.invoke(IPC_CHANNELS.getModelSettings, payload.none()),
   getLlmSettings: () => ipcRenderer.invoke(IPC_CHANNELS.getLlmSettings, payload.none()),

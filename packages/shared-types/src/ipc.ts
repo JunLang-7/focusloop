@@ -36,6 +36,7 @@ import type { MaterialDocument } from './material';
 import type { ListMoodsRequest, MoodEntry, SaveMoodRequest } from './mood';
 import type { AppSettings, ClockFormat, Locale, PresenceMode, ThemePreference } from './settings';
 import type { PresenceLog } from './presence';
+import type { UsageSettings, UsageSnapshot } from './usage';
 import type { ResumeCardView } from './resume';
 import type { LearningSession, SessionProgress } from './session';
 import type { LearningState } from './state';
@@ -115,6 +116,9 @@ export const IPC_CHANNELS = {
   setPresenceMode: 'focusloop:settings:set-presence-mode',
   getPresenceLog: 'focusloop:presence:log',
   clearPresenceLog: 'focusloop:presence:clear-log',
+  getUsage: 'focusloop:usage:get',
+  setUsage: 'focusloop:usage:set',
+  clearUsage: 'focusloop:usage:clear',
   getModelSettings: 'focusloop:model:settings',
   getLlmSettings: 'focusloop:llm:settings',
   saveLlmProvider: 'focusloop:llm:save-provider',
@@ -528,6 +532,9 @@ export interface FocusLoopApi {
    */
   getPresenceLog(): Promise<PresenceLog>;
   clearPresenceLog(): Promise<void>;
+  getUsage(): Promise<UsageSnapshot>;
+  setUsage(settings: UsageSettings): Promise<UsageSnapshot>;
+  clearUsage(): Promise<UsageSnapshot>;
 
   /** Runtime identity and non-secret provider configuration. */
   getModelSettings(): Promise<ModelSettings>;

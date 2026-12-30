@@ -17,6 +17,7 @@ import type {
   OpenDataFolderResponse,
 } from '@focusloop/shared-types';
 import { startBridgeServer, type BridgeServerHandle } from './bridge/server';
+import type { UsageController } from './usage';
 import type { EventEngine } from './event-router';
 import { databaseFiles, deleteFiles } from './data-files';
 import { LlmSettingsManager } from './llm-settings';
@@ -279,12 +280,12 @@ export function createService(options: CreateServiceOptions = {}): FocusLoopServ
 export async function startBridge(
   service: FocusLoopService,
   engine: EventEngine = service.engine,
-  port?: number,
+  usage?: UsageController | number,
 ): Promise<BridgeServerHandle | null> {
   try {
     service.bridge = await startBridgeServer({
       engine,
-      ...(port === undefined ? {} : { port }),
+      ...(typeof usage === 'number' ? { port: usage } : usage ? { usage } : {}),
     });
     service.store.setMeta('bridge_token', service.bridge.token);
     return service.bridge;

@@ -1,0 +1,43 @@
+import type { UsageSnapshot } from '@focusloop/shared-types';
+
+export function usageKey(kind: string, input: string, minutes: number): string | null {
+  if (!Number.isInteger(minutes) || minutes < 1 || minutes > 1440) return null;
+  if (kind === 'group:browsers' || kind === 'group:douyin') return kind;
+  const name = input.trim().toLowerCase();
+  if (kind === 'app' && /^[^<>:"/\\|?*\p{Cc}]+\.exe$/u.test(name)) return 'app:' + name;
+  if (
+    kind === 'site' &&
+    name.length <= 253 &&
+    name.split('.').every((label) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label))
+  ) {
+    return 'site:' + name;
+  }
+  return null;
+}
+
+export function usageRows(snapshot: UsageSnapshot) {
+  const {
+    usedMs,
+    settings: { limits },
+  } = snapshot;
+  const keys = new Set(['group:browsers', 'group:douyin', ...Object.keys(limits)]);
+  const totals = new Map<string, number>();
+  for (const [key, ms] of Object.entries(usedMs)) {
+    let covered = false;
+    if (key.startsWith('site:')) {
+      const labels = key.slice(5).split('.');
+      for (let i = 1; i < labels.length; i++) {
+        const parent = 'site:' + labels.slice(i).join('.');
+        if (limits[parent] === undefined) continue;
+        totals.set(parent, (totals.get(parent) ?? 0) + ms);
+        covered = true;
+      }
+    }
+    if (!covered) keys.add(key);
+    totals.set(key, (totals.get(key) ?? 0) + ms);
+  }
+  return Array.from(keys, (key) => {
+    const seconds = Math.floor((totals.get(key) ?? 0) / 1000);
+    return { key, limit: limits[key], min: Math.floor(seconds / 60), sec: seconds % 60 };
+  });
+}

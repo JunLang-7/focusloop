@@ -1,5 +1,6 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { UsagePanelComponent } from '../components/usage-panel.component';
 import type {
   BridgeInfo,
   InterventionOutcomeSummary,
@@ -19,9 +20,9 @@ import { reflectionView } from '../core/reflection-view';
 /**
  * The record the dashboard leaves off.
  *
- * Five panels live here rather than on screen 5: the week as counts with their evidence (AG6.5) and the
+ * Panels here include the week as counts with their evidence (AG6.5) and the
  * preferences it suggests confirming (AG6.6), the intervention and rescue results (#22), the browser
- * bridge's pairing details (#135), and the folded event log (#8). None of them is something the learner
+ * bridge's pairing details (#135), daily limits and the event log (#8). None of them is something the learner
  * reads while deciding what to do next, and the dashboard is for the numbers that say whether
  * continuation worked — so they stay, one click away, instead of crowding it.
  *
@@ -31,16 +32,17 @@ import { reflectionView } from '../core/reflection-view';
 @Component({
   selector: 'fl-more',
   standalone: true,
-  imports: [RouterLink],
+  imports: [RouterLink, UsagePanelComponent],
   template: `
     <header class="page-head">
       <div>
-        <p class="eyebrow">{{ t('more.eyebrow') }}</p>
         <h1>{{ t('more.title') }}</h1>
         <p class="muted small">{{ t('more.subtitle') }}</p>
       </div>
       <a class="btn" routerLink="/dashboard" data-testid="more-back">{{ t('more.back') }}</a>
     </header>
+
+    <fl-usage-panel />
 
     <!--
       The week, as counts with their evidence (AG6.5): every line names the rows behind it and the

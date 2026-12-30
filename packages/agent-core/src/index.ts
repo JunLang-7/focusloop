@@ -31,3 +31,4 @@ export * from './engine';
  * never have to re-implement it.
  */
 export * from './test-helpers';
+export * from './usage-limits';
