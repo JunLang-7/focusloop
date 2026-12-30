@@ -21,7 +21,7 @@ app="$work/derived/Build/Products/Release-iphoneos/FocusLoop.app"
 test -s "$app/main.jsbundle"
 test "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")" = dev.focusloop.mobile
 test "$(plutil -extract DTPlatformName raw "$app/Info.plist")" = iphoneos
-lipo -verify_arch arm64 "$app/FocusLoop"
+lipo "$app/FocusLoop" -verify_arch arm64
 test ! -e "$app/embedded.mobileprovision"
 
 mkdir -p "$work/Payload" "$root/dist"
