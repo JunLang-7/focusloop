@@ -74,3 +74,6 @@ Thumbs.db
 scratch/
 tmp/
 .tmp/
+
+# Health probes written by the mobile Metro bundler
+.metro-health-check-*

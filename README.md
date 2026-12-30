@@ -15,7 +15,7 @@ struggle with attention and task initiation recover from interruptions during st
 
 [Install](#install) · [Quick start](#quick-start) · [How it works](#how-it-works) · [Docs](#documentation) · [Contributing](#contributing)
 
-> v0.1 demo · Electron + Angular desktop · optional MV3 browser extension · all data stays on your machine.
+> v0.1 demo · Electron + Angular desktop · optional MV3 browser extension · optional phone timer with local pairing.
 
 FocusLoop does **not** diagnose ADHD or model clinical severity. It watches the _learning
 interaction_ (started? still here? where was the thought?) and, instead of nagging you to "stay
@@ -24,6 +24,7 @@ next step.
 
 ## Features
 
+- **[Preparation timer](docs/phone-preparation.md)** — opening FocusLoop starts a timer with a five-minute reminder. Pair an iPhone or Android phone on the same Wi-Fi to stop it from either device. The mobile companion currently uses Chinese.
 - **Micro tasks** — turn a course, or your own `.txt` / `.md` notes, into 3–5 tasks of a few minutes each.
 - **Focus sessions with live checkpoints** — the current concept, goal, what is mastered, what is unresolved, and the next best action are saved continuously.
 - **Interruption detection** — an 8-state, rule-based engine notices a lost window or an idle gap; nothing pops up while you are away.
@@ -87,18 +88,18 @@ Four invariants:
 3. **The renderer is isolated.** `contextIsolation`, `sandbox`, no Node integration, and a closed whitelist of IPC channels that re-validate every argument.
 4. **Privacy is enforced by permissions.** The extension requests no page access, so it cannot read URLs, titles, page text, form input or cookies.
 
-| Path        | Contents                                                                                                                                             |
-| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `apps/`     | `desktop` (Electron + Angular), `desktop-e2e` (Playwright), `extension` (Chrome/Edge MV3)                                                            |
-| `packages/` | `shared-types`, `learning-state`, `continuity`, `intervention-policy`, `material-parser`, `agent-core`, `persistence`, `llm-provider`, `agent-evals` |
+| Path        | Contents                                                                                                                                                           |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `apps/`     | `desktop` (Electron + Angular), `mobile` (Expo timer), `desktop-e2e` (Playwright), `extension` (Chrome/Edge MV3)                                                   |
+| `packages/` | `shared-types`, `phone-link`, `learning-state`, `continuity`, `intervention-policy`, `material-parser`, `agent-core`, `persistence`, `llm-provider`, `agent-evals` |
 
 ## Privacy
 
-No account, telemetry, analytics or crash reporting. Data lives in a local SQLite database in the OS
+No account, telemetry, analytics or crash reporting. Desktop data lives in a local SQLite database in the OS
 user-data directory. The browser bridge binds to `127.0.0.1`, needs a per-run token and accepts only
-strictly validated metadata. Imported material is never uploaded. Full statement: [docs/privacy.md](docs/privacy.md).
+strictly validated metadata. Optional LAN pairing shares the current timer and reminder interval with a paired phone. Imported material is never uploaded. Full statement: [docs/privacy.md](docs/privacy.md).
 
-**Out of scope for v0.1:** diagnosis, camera/eye-tracking/microphone, mobile, accounts, a central
+**Out of scope for v0.1:** diagnosis, camera/eye-tracking/microphone, full mobile coursework, accounts, a central
 server, collaboration, reinforcement learning.
 
 ## Code signing policy

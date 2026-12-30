@@ -9,6 +9,7 @@ import {
   type PresenceLog,
 } from '@focusloop/shared-types';
 import type { FocusLoopService } from '../service';
+import type { PreparationController } from '../preparation';
 import type { EventRouter } from '../event-router';
 import { extractAnswerSource } from '../answer-source';
 import {
@@ -26,6 +27,7 @@ import {
   parseListMoods,
   parseSaveMood,
   parseNoArgs,
+  parsePreparation,
   parseProposeStructuralChange,
   parseTutorAsk,
   parseResolveIntervention,
@@ -68,6 +70,7 @@ function defineHandler<TPayload, TResult>(
 export function createHandlers(
   service: FocusLoopService,
   router: EventRouter,
+  preparation: PreparationController,
   presence: PresenceLogSource = { log: () => emptyPresenceLog() },
 ) {
   const { engine } = service;
@@ -145,7 +148,13 @@ export function createHandlers(
     defineHandler({
       channel: IPC_CHANNELS.endSession,
       parse: parseEndSession,
-      handle: (request) => engine.endSession(request),
+      handle: (request) => {
+        const ended = engine.endSession(request);
+        void preparation
+          .command('close')
+          .catch((error) => console.warn('Could not close preparation:', error));
+        return ended;
+      },
     }),
     defineHandler({
       channel: IPC_CHANNELS.getCurrentSession,
@@ -366,6 +375,16 @@ export function createHandlers(
       parse: parseNoArgs,
       handle: () => presence.clear?.(),
     }),
+    defineHandler({
+      channel: IPC_CHANNELS.getPreparation,
+      parse: parseNoArgs,
+      handle: preparation.view,
+    }),
+    defineHandler({
+      channel: IPC_CHANNELS.changePreparation,
+      parse: parsePreparation,
+      handle: (command) => preparation.command(command),
+    }),
     /*
      * The experiment's own readout. The sampler and the notification counters live in the main
      * process, not in the engine, so they reach the renderer through the same closed channel list
@@ -443,6 +462,7 @@ export function createHandlers(
       parse: parseDeleteAllData,
       handle: async () => {
         const outcome = await service.deleteAllData();
+        if (outcome.ok || !outcome.usable) preparation.reset();
         /*
          * Deleting everything returns the app to a first-run state, which means the questionnaire would
          * come back. A launch that asked to skip it (the e2e harness) keeps skipping: the flag belongs to
@@ -604,9 +624,10 @@ export interface PresenceLogSource {
 export function registerIpcHandlers(
   service: FocusLoopService,
   router: EventRouter,
+  preparation: PreparationController,
   presence?: PresenceLogSource,
 ): () => void {
-  const handlers = createHandlers(service, router, presence);
+  const handlers = createHandlers(service, router, preparation, presence);
 
   for (const handler of handlers) {
     ipcMain.handle(handler.channel, async (event, rawPayload) => {

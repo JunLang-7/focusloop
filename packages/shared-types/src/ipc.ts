@@ -34,6 +34,7 @@ import type { RescueView } from './rescue';
 import type { InsightsRequest, InsightsSummary } from './insights';
 import type { MaterialDocument } from './material';
 import type { ListMoodsRequest, MoodEntry, SaveMoodRequest } from './mood';
+import type { PreparationCommand, PreparationView } from './preparation';
 import type { AppSettings, ClockFormat, Locale, PresenceMode, ThemePreference } from './settings';
 import type { PresenceLog } from './presence';
 import type { ResumeCardView } from './resume';
@@ -113,6 +114,9 @@ export const IPC_CHANNELS = {
   setOnboarded: 'focusloop:settings:set-onboarded',
   setClockFormat: 'focusloop:settings:set-clock-format',
   setPresenceMode: 'focusloop:settings:set-presence-mode',
+  getPreparation: 'focusloop:preparation:get',
+  changePreparation: 'focusloop:preparation:change',
+  onPreparation: 'focusloop:preparation:changed',
   getPresenceLog: 'focusloop:presence:log',
   clearPresenceLog: 'focusloop:presence:clear-log',
   getModelSettings: 'focusloop:model:settings',
@@ -526,6 +530,9 @@ export interface FocusLoopApi {
    * machine, and nothing on any screen depends on it. The learner who wants the numbers can read
    * them; the learner who does not is never shown them.
    */
+  getPreparation(): Promise<PreparationView>;
+  changePreparation(command: PreparationCommand): Promise<PreparationView>;
+  onPreparation(listener: (view: PreparationView) => void): () => void;
   getPresenceLog(): Promise<PresenceLog>;
   clearPresenceLog(): Promise<void>;
 

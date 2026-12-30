@@ -25,6 +25,7 @@ import type {
   SetLocaleRequest,
   SetPresenceModeRequest,
   PresenceMode,
+  PreparationCommand,
   SetThemeRequest,
   SetShowMaterialTextRequest,
   SaveProviderRequest,
@@ -48,6 +49,7 @@ import type {
  * sides of the bridge cannot drift apart.
  */
 export const payload = {
+  preparation: (command: PreparationCommand) => ({ command }),
   none: (): undefined => undefined,
   confirmShrink: (draft: AdaptiveTaskDraft): AdaptiveTaskDraft => draft,
   /**
