@@ -547,8 +547,11 @@ const en = {
   'usage.disable': 'Disable limits',
   'usage.clear': 'Clear usage',
   'usage.confirm': 'Clear recorded usage? This cannot be undone.',
+  'usage.idle': 'Idle · timer paused',
+  'usage.denied': 'Access denied · app time not counted',
+  'usage.unidentified': 'Unidentified or excluded window',
   'usage.hint':
-    'Track foreground apps and domains from authorized extensions locally. Time counts without input until locked. While running, FocusLoop repeatedly minimizes over-limit apps. Connected Chrome or Edge extensions block over-limit websites.',
+    'Track foreground apps and authorized domains locally. Locking or five minutes without input pauses tracking, even during video. Over-limit apps are minimized. Connected Chrome or Edge extensions block over-limit sites.',
   'usage.connected': 'Connected extensions',
   'usage.none': 'None',
   'usage.app': 'App',

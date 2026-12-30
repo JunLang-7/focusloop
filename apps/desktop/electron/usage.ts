@@ -86,7 +86,7 @@ export function createUsage(
     const epoch = generation;
     status = 'unavailable';
     stop = watch(
-      (exe, idle, limit) => {
+      (exe, idle, limit, issue) => {
         if (epoch !== generation) return;
         try {
           // A full data reset removes consent even while the app stays open.
@@ -102,12 +102,19 @@ export function createUsage(
           const dt = last === undefined ? 0 : t - last;
           last = t;
           status = 'running';
-          // Video viewing still counts without keyboard or mouse input.
-          if (!exe || !Number.isFinite(idle)) {
+          if (!exe || !Number.isFinite(idle) || idle < 0) {
+            status = issue ?? 'unidentified';
+            tabs.clear();
             last = undefined;
             return;
           }
           const name = exe.toLowerCase();
+          if (idle >= 300) {
+            status = 'idle';
+            last = undefined;
+            if (limitedApp(effective(), usedMs, name)) limit();
+            return;
+          }
           const browser = name === 'chrome.exe' ? 'chrome' : name === 'msedge.exe' ? 'edge' : '';
           const policy = effective();
           if (dt > 0 && dt <= 2500) {

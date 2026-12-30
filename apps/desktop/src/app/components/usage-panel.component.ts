@@ -217,6 +217,12 @@ export class UsagePanelComponent implements OnInit, OnDestroy {
     switch (this.data()?.status) {
       case 'running':
         return 'usage.running';
+      case 'idle':
+        return 'usage.idle';
+      case 'denied':
+        return 'usage.denied';
+      case 'unidentified':
+        return 'usage.unidentified';
       case 'disabled':
         return 'usage.disabled';
       case 'unsupported':

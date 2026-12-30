@@ -23,9 +23,9 @@ function fixture(warn = vi.fn()) {
   const app = open();
   expect(watch).not.toHaveBeenCalled();
   app.configure({ enabled: true, limits: { 'group:douyin': 1 } });
-  const tick = (exe: string, ms = 1000) => {
+  const tick = (exe: string, ms = 1000, idle = 120, issue?: 'denied') => {
     time += ms;
-    sample(exe, 120, minimize);
+    sample(exe, idle, minimize, issue);
   };
   return { tick, app, open, minimize, stop };
 }
@@ -115,6 +115,23 @@ it('shares one clock across native and web video, persists limits and enforces r
   reopened.configure({ enabled: false, limits: {} });
   tick('douyin.exe');
   expect(reopened.snapshot().usedMs).toEqual({});
+});
+
+it('pauses at five minutes and never charges idle or denied gaps on return', () => {
+  const { app, tick } = fixture();
+  tick('demo.exe');
+  tick('demo.exe', 1000, 299);
+  tick('demo.exe', 1000, 300);
+  expect(app.snapshot().status).toBe('idle');
+  tick('demo.exe', 1000, 0);
+  tick('', 1000, 0, 'denied');
+  expect(app.snapshot().status).toBe('denied');
+  tick('');
+  expect(app.snapshot().status).toBe('unidentified');
+  tick('demo.exe');
+  tick('demo.exe');
+  expect(app.snapshot().status).toBe('running');
+  expect(app.snapshot().usedMs).toEqual({ 'app:demo.exe': 2000 });
 });
 
 it('rejects stale tabs, lock gaps, suspend and previous days', () => {

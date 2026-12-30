@@ -489,8 +489,11 @@ export const zh: Record<MessageKey, string> = {
   'usage.disable': '停用限额',
   'usage.clear': '清除使用记录',
   'usage.confirm': '清除使用记录？此操作无法撤销。',
+  'usage.idle': '空闲，已暂停计时',
+  'usage.denied': '无权读取当前应用，未计时',
+  'usage.unidentified': '当前窗口无法识别或不计时',
   'usage.hint':
-    '启用后，本机按前台时间统计应用和已授权扩展提供的域名。无键鼠操作也计时，锁屏暂停。达到每日限额后，运行中的 FocusLoop 会反复最小化超限应用，已连接的 Chrome 或 Edge 扩展会拦截超限网站。',
+    '只在本机统计前台应用和授权域名。锁屏或连续 5 分钟无操作后暂停计时，观看视频也一样。超限应用会被最小化，已连接的 Chrome 或 Edge 扩展会拦截超限网站。',
   'usage.connected': '已连接的扩展',
   'usage.none': '无',
   'usage.app': '应用',
