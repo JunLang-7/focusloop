@@ -418,6 +418,7 @@ test('the suite exercises the offline mock, never a real provider', async () => 
 test('the app explains itself while nothing is running', async () => {
   const gettingStarted = window.getByTestId('getting-started');
   await expect(gettingStarted).toBeVisible();
+  await gettingStarted.locator('summary').click();
 
   /*
    * The path, in the order it happens. It is asserted as a list *of* items, not just as text: `li` keeps
@@ -480,10 +481,12 @@ test('golden path: learn, get interrupted, resume, see the outcome', async () =>
   // 5. Simulate a distraction.
   await fireDemoEvent(window, 'distraction');
   await stateIs('DISTRACTED');
+  await expect(window.getByTestId('flight-message')).toHaveText('Your place is saved.');
 
   // 6. ...and a late return: the state engine must mark the interruption.
   await fireDemoEvent(window, 'return');
   await stateIs('INTERRUPTED');
+  await expect(window.getByTestId('flight-message')).toHaveText('Welcome back. Pick up here.');
 
   // 7. The resume card appears and restores the cognitive position.
   const resume = window.getByRole('region', { name: 'Resume where you left off', exact: true });
@@ -696,6 +699,7 @@ test('the theme can be switched and the choice survives a restart', async () => 
   await window.getByTestId('theme-light').click();
   await expect(window.locator('html')).toHaveAttribute('data-theme', 'light');
   await window.getByTestId('theme-dark').click();
+  await window.getByTestId('layout-choice').selectOption('classic');
   await expect(window.locator('html')).toHaveAttribute('data-theme', 'dark');
   await window.getByTestId('settings-close').click();
 
@@ -713,7 +717,11 @@ test('the theme can be switched and the choice survives a restart', async () => 
 
   // `Auto` resolves against the OS rather than pinning a theme.
   await clickSidebarLink('Home');
+  await expect(window.getByTestId('flight-message')).toHaveCount(0);
   await window.getByTestId('nav-settings').click();
+  await expect(window.getByTestId('layout-choice')).toHaveValue('classic');
+  await window.getByTestId('layout-choice').selectOption('flight');
+  await expect(window.getByTestId('flight-message')).toHaveCount(1);
   await window.getByTestId('theme-system').click();
   await expect(window.locator('html')).toHaveAttribute('data-theme', /^(light|dark)$/);
   await window.getByTestId('settings-close').click();
@@ -734,21 +742,21 @@ test('the interface can be switched to Chinese, and the choice survives a restar
   await window.getByTestId('nav-settings').click();
   await window.getByTestId('general-language').selectOption('zh');
   await window.getByTestId('settings-close').click();
-  await expect(window.getByRole('heading', { name: '让你的学习一直连得上' })).toBeVisible();
+  await expect(window.getByRole('heading', { name: '今天学什么？' })).toBeVisible();
   await expect(window.getByRole('link', { name: '首页' })).toBeVisible();
-  await expect(window.getByRole('link', { name: '专注会话' })).toBeVisible();
+  await expect(window.getByRole('link', { name: '专注' })).toBeVisible();
 
   // The document language follows the interface. `<html lang>` is what a screen reader
   // uses to choose a voice, and Chinese read by an English voice is not usable.
   await expect(window.locator('html')).toHaveAttribute('lang', 'zh');
 
   // The whole screen must move, not just the navigation.
-  await expect(window.getByRole('button', { name: '开始会话' }).first()).toBeVisible();
-  await expect(window.getByRole('button', { name: '继续会话' })).toBeVisible();
+  await expect(window.getByRole('button', { name: '开始学习' }).first()).toBeVisible();
+  await expect(window.getByRole('button', { name: '继续学习' })).toBeVisible();
 
   // 2. The wording the domain emits is translated too — the learner must never
   //    see an English sentence in the middle of a Chinese screen.
-  await clickSidebarLink('专注会话');
+  await clickSidebarLink('专注');
   await fireDemoEvent(window, 'overload');
   const agent = window.locator('.agent');
   await expect(agent).toBeVisible();
@@ -785,7 +793,7 @@ test('the interface can be switched to Chinese, and the choice survives a restar
 
   // 3. A restart keeps the language: the store owns it, not the renderer.
   await restartApp();
-  await expect(window.getByRole('heading', { name: '让你的学习一直连得上' })).toBeVisible();
+  await expect(window.getByRole('heading', { name: '今天学什么？' })).toBeVisible();
 
   // No IPC call may have failed in either language.
   await expect(window.locator('.banner--error')).toHaveCount(0);

@@ -1,5 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
+import { FlightComponent } from '../components/flight.component';
+import { JourneyService } from '../core/journey.service';
 import { AppStateService } from '../core/app-state.service';
 import { I18nService } from '../core/i18n/i18n.service';
 import { STATE_KEYS } from '../core/i18n/labels';
@@ -27,56 +29,159 @@ type ImportProblem = 'missing' | 'format' | 'empty-text';
 @Component({
   selector: 'fl-home',
   standalone: true,
-  imports: [MoodCheckinComponent],
+  imports: [MoodCheckinComponent, FlightComponent],
+  styles: [
+    `
+      .departure {
+        position: relative;
+        overflow: hidden;
+        isolation: isolate;
+        padding: clamp(20px, 3vw, 38px);
+        border-radius: 24px;
+        border: 1px solid var(--accent-border);
+        background: linear-gradient(
+          115deg,
+          var(--bg-elevated) 22%,
+          color-mix(in srgb, var(--accent) 17%, var(--bg-elevated))
+        );
+      }
+      .departure:before,
+      .departure:after {
+        content: '';
+        position: absolute;
+        z-index: -1;
+        width: 70%;
+        height: 92%;
+        right: -14%;
+        bottom: -62%;
+        border-radius: 50%;
+        background: color-mix(in srgb, var(--accent) 12%, transparent);
+        transform: rotate(-13deg);
+      }
+      .departure:after {
+        right: 13%;
+        bottom: -80%;
+        transform: rotate(9deg);
+      }
+      .departure h1 {
+        font-size: clamp(26px, 3vw, 40px);
+        letter-spacing: -0.025em;
+        margin: 0 0 10px;
+      }
+      .departure h2 {
+        margin: 0 0 10px;
+      }
+      .departure fl-flight {
+        width: 100%;
+        max-width: 420px;
+        font-weight: 600;
+        margin-bottom: 14px;
+      }
+      .departure .steps {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 32px;
+        font-size: 13px;
+        margin: 10px 0;
+        padding-left: 18px;
+      }
+      .departure .btn {
+        margin-top: 12px;
+        padding: 11px 22px;
+        border-radius: 30px;
+      }
+      .course {
+        border-radius: 18px;
+        display: flex;
+        flex-direction: column;
+      }
+      .course .row {
+        margin-top: auto;
+        padding-top: 10px;
+      }
+      @media (min-width: 1050px) {
+        .departure {
+          padding-right: 35%;
+        }
+        .departure fl-flight {
+          position: absolute;
+          right: 3%;
+          width: 30%;
+          top: 50%;
+          transform: translateY(-50%);
+          flex-direction: column;
+          text-align: center;
+        }
+        .departure ::ng-deep svg {
+          max-width: 100%;
+          width: 240px;
+        }
+      }
+    `,
+  ],
   template: `
-    <header class="page-head">
-      <div>
-        <p class="eyebrow">{{ t('home.eyebrow') }}</p>
-        <h1>{{ t('home.title') }}</h1>
-        <p class="muted">{{ t('home.subtitle') }}</p>
-      </div>
-    </header>
+    <section
+      [class.departure]="journey.enabled()"
+      [class.card--accent]="journey.enabled() && !!snapshot()"
+    >
+      @if (journey.enabled()) {
+        <fl-flight
+          [mode]="snapshot() ? 'return' : 'home'"
+          [progress]="snapshot()?.progress?.completionRatio ?? 0.24"
+        />
+      }
+      <h1>{{ t('home.title') }}</h1>
 
-    @if (snapshot(); as current) {
-      <section class="card card--accent">
-        <div>
-          <p class="eyebrow">{{ t('home.current.title') }}</p>
-          <h2>{{ current.courseTitle ?? t('home.current.untitled') }}</h2>
-          <p class="muted small">
-            {{ currentMeta(current.progress.completedTasks, current.progress.totalTasks) }}
-          </p>
-        </div>
-        <div class="row">
-          <button type="button" class="btn btn--primary" (click)="goToFocus()">
-            {{ t('home.current.continue') }}
-          </button>
-        </div>
-      </section>
-    } @else {
-      <!--
+      @if (snapshot(); as current) {
+        <section [class.card]="!journey.enabled()" [class.card--accent]="!journey.enabled()">
+          <div>
+            <p class="eyebrow">{{ t('home.current.title') }}</p>
+            <h2>{{ current.courseTitle ?? t('home.current.untitled') }}</h2>
+            <p class="muted small">
+              {{ currentMeta(current.progress.completedTasks, current.progress.totalTasks) }}
+            </p>
+          </div>
+          <div class="row">
+            <button type="button" class="btn btn--primary" (click)="goToFocus()">
+              {{ t('home.current.continue') }}
+            </button>
+          </div>
+        </section>
+      } @else {
+        <!--
         Getting started (#21). It is here, and only here, because this is the moment the learner is
         deciding what to do next: with a session running the page has something better to say, and
         help that has to be dismissed or remembered is a nag rather than help. The order is an ordered
         list rather than a styled one because the order is the point - and it is announced as one.
       -->
-      <section class="card getting-started" data-testid="getting-started">
-        <p class="eyebrow">{{ t('home.start.eyebrow') }}</p>
-        <h2>{{ t('home.start.title') }}</h2>
-        <p class="muted">{{ t('home.empty') }}</p>
-        <ol class="steps">
-          <li>{{ t('home.start.step.course') }}</li>
-          <li>{{ t('home.start.step.session') }}</li>
-          <li>{{ t('home.start.step.task') }}</li>
-        </ol>
-        <p class="muted small">{{ t('home.start.back') }}</p>
-      </section>
-    }
+        <section
+          class="getting-started"
+          [class.card]="!journey.enabled()"
+          data-testid="getting-started"
+        >
+          <p class="muted">{{ t('home.empty') }}</p>
+          <details class="small muted" [open]="!journey.enabled()">
+            <summary style="cursor:pointer">{{ t('home.start.title') }}</summary>
+            <ol class="steps">
+              <li>{{ t('home.start.step.course') }}</li>
+              <li>{{ t('home.start.step.session') }}</li>
+              <li>{{ t('home.start.step.task') }}</li>
+            </ol>
+          </details>
+          <p class="muted small">{{ t('home.start.back') }}</p>
+          @if (journey.enabled() && courses()[0]; as first) {
+            <button class="btn btn--primary" data-testid="quick-course" (click)="start(first.id)">
+              {{ t('flight.start') }} · {{ first.title }}
+            </button>
+          }
+        </section>
+      }
+    </section>
 
     <!--
       The daily check-in, on the page the learner lands on. It asks one question and is not a modal:
       the learning state is what the app can see, and how the day feels is what it has to be told.
     -->
-    <fl-mood-checkin />
 
     <section>
       <h2 class="section-title">{{ t('home.courses.title') }}</h2>
@@ -108,6 +213,9 @@ type ImportProblem = 'missing' | 'format' | 'empty-text';
       </div>
     </section>
 
+    <section>
+      <fl-mood-checkin />
+    </section>
     <section>
       <h2 class="section-title">{{ t('home.import.title') }}</h2>
       <div class="card">
@@ -234,6 +342,7 @@ type ImportProblem = 'missing' | 'format' | 'empty-text';
   `,
 })
 export class HomePage {
+  protected readonly journey = inject(JourneyService);
   private readonly state = inject(AppStateService);
   private readonly router = inject(Router);
   private readonly i18n = inject(I18nService);

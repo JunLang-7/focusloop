@@ -131,6 +131,20 @@ const en = {
   'state.RESUMING': 'Resuming',
 
   // ----------------------------------------------------------------- home
+  'flight.home': 'One small step today.',
+  'flight.return': 'Your place is saved.',
+  'flight.ready': 'Ready when you are.',
+  'flight.active': 'Just this step.',
+  'flight.paused': 'Take a breather.',
+  'flight.expired': 'Time’s up. One more minute?',
+  'flight.complete': 'One step closer!',
+  'flight.help': 'Try a smaller step.',
+  'flight.resume': 'Welcome back. Pick up here.',
+  'flight.start': 'Begin',
+  'flight.away': 'Your place is saved.',
+  'flight.layout': 'Home and focus',
+  'flight.name': 'Flight companion',
+  'flight.classic': 'Classic',
   'home.eyebrow': 'Home',
   'home.title': 'Keep your learning continuous',
   'home.subtitle':

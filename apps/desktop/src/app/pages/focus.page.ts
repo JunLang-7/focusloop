@@ -12,8 +12,10 @@ import {
 } from '@angular/core';
 import type { OnDestroy, OnInit, Signal } from '@angular/core';
 import { Router } from '@angular/router';
+import { FlightComponent } from '../components/flight.component';
 import type { MicroTask, MicroTaskKind, StuckReason } from '@focusloop/shared-types';
 import { STUCK_REASONS, applyTaskOrder } from '@focusloop/shared-types';
+import { JourneyService } from '../core/journey.service';
 import { AppStateService, focusLoopApi } from '../core/app-state.service';
 import { ShrinkPreview } from '../core/shrink-preview';
 import {
@@ -66,13 +68,92 @@ const NOTICE_GAP = 16;
 @Component({
   selector: 'fl-focus',
   standalone: true,
-  imports: [TutorPanelComponent, FocusNoticeComponent, AgentPanelComponent],
+  imports: [TutorPanelComponent, FocusNoticeComponent, AgentPanelComponent, FlightComponent],
+  styles: [
+    `
+      :host(.journey) {
+        .focus-workspace {
+          isolation: isolate;
+          position: relative;
+        }
+        .focus-workspace:before {
+          content: '';
+          position: absolute;
+          inset: 0;
+          z-index: -1;
+          pointer-events: none;
+          background: radial-gradient(
+            ellipse at 76% 38%,
+            color-mix(in srgb, var(--accent) 10%, transparent),
+            transparent 54%
+          );
+        }
+        .focus-stage__topbar {
+          border-bottom: none;
+        }
+        .focus-stage__identity {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+        }
+        .focus-stage__identity h1 {
+          color: var(--text-muted);
+          font-size: 13px;
+        }
+        .focus-stage__identity fl-flight {
+          flex-shrink: 0;
+        }
+        .focus-progress-strip__fill {
+          background: linear-gradient(90deg, var(--accent-strong), var(--accent));
+        }
+        .focus-clock {
+          border-radius: 50%;
+          background: radial-gradient(circle, var(--bg-elevated) 52%, transparent 70%);
+          box-shadow:
+            0 0 0 8px var(--focus-accent-faint),
+            0 0 0 20px color-mix(in srgb, var(--accent) 3%, transparent);
+        }
+        .focus-task .btn--primary {
+          border-radius: 26px;
+        }
+        .focus-task--ready,
+        .focus-task--complete {
+          border-radius: 24px;
+          background: var(--accent-surface);
+          border: 1px solid var(--border);
+          padding-inline: clamp(18px, 4vw, 48px);
+        }
+        @media (max-width: 1050px) {
+          .focus-stage__identity fl-flight {
+            font-size: 12px;
+            max-width: 220px;
+            --flight-width: 84px;
+            gap: 6px;
+          }
+          .focus-workspace:has(.focus-notice) .focus-progress-strip {
+            display: none;
+          }
+          .focus-workspace:has(.focus-notice) .focus-stage__topbar {
+            min-height: 42px;
+            padding-bottom: 4px;
+          }
+        }
+        @media (max-width: 760px) {
+          .focus-stage__topbar {
+            flex-wrap: wrap;
+            gap: 6px;
+          }
+        }
+      }
+    `,
+  ],
   /*
    * Both of these belong to the document rather than to this element. The plan panel is not a
    * modal, so by the time the learner changes their mind, focus may be anywhere on the page — and a
    * click that lands outside the panel never reaches it at all.
    */
   host: {
+    '[class.journey]': 'journey.enabled()',
     '(document:keydown.escape)': 'onEscape($event)',
     '(document:click)': 'onDocumentClick($event)',
   },
@@ -81,7 +162,14 @@ const NOTICE_GAP = 16;
       <div class="focus-workspace" [attr.data-phase]="phase()" [attr.data-rail]="railAttr()">
         <header class="focus-stage__topbar">
           <div class="focus-stage__identity">
-            <p class="eyebrow">{{ t('focus.eyebrow') }}</p>
+            @if (journey.enabled()) {
+              <fl-flight
+                [mode]="companion()"
+                [progress]="phase() === 'complete' ? 1 : timer().progress"
+              />
+            } @else {
+              <p class="eyebrow">{{ t('focus.eyebrow') }}</p>
+            }
             <h1>{{ current.courseTitle ?? t('focus.untitled') }}</h1>
           </div>
           <div class="focus-stage__actions">
@@ -616,6 +704,7 @@ const NOTICE_GAP = 16;
   `,
 })
 export class FocusPage implements OnDestroy, OnInit {
+  protected readonly journey = inject(JourneyService);
   private readonly state = inject(AppStateService);
   private readonly focusTimer = inject(FocusTimerService);
   private readonly router = inject(Router);
@@ -668,7 +757,7 @@ export class FocusPage implements OnDestroy, OnInit {
       ),
   );
   protected readonly ambientSound = this.state.ambientSound;
-  private readonly timer = this.focusTimer.state;
+  protected readonly timer = this.focusTimer.state;
   protected readonly CLOCK_RADIUS = CLOCK_RADIUS;
   protected readonly CLOCK_CIRCUMFERENCE = CLOCK_CIRCUMFERENCE;
   protected readonly phase = computed<FocusPhase>(() => {
@@ -1382,6 +1471,15 @@ export class FocusPage implements OnDestroy, OnInit {
   protected readonly STUCK_REASON_KEYS = STUCK_REASON_KEYS;
   protected readonly stuckReasons = STUCK_REASONS;
   protected readonly stuckOpen = signal(false);
+  protected readonly companion = computed(() =>
+    this.state.resumeCard()
+      ? ('resume' as const)
+      : this.snapshot()?.session.state === 'DISTRACTED'
+        ? ('away' as const)
+        : this.stuckOpen() || this.shrink.draft()
+          ? ('help' as const)
+          : this.phase(),
+  );
 
   protected openStuck(): void {
     this.stuckOpen.set(true);
