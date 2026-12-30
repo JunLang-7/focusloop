@@ -3336,9 +3336,29 @@ fl-focus-notice {
  * rise inside the card's rise replays on every unfold and reads as a stutter rather than arrival.
  */
 .focus-notice__body {
-  max-height: min(calc((100dvh - 48px) * 0.46), 440px);
-  overflow: auto;
   padding: 0 16px 12px;
+}
+
+.focus-notice .overlay {
+  display: block;
+}
+
+.focus-notice .resume {
+  display: flex;
+  flex-direction: column;
+  max-height: min(calc((100dvh - 48px) * 0.42 - 12px), 396px);
+}
+
+.resume__reading {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.focus-notice .resume__reading {
+  overflow: auto;
+  min-height: 0;
+  scroll-padding-block: 6px;
+  padding: 3px;
 }
 
 /* Reuse the existing contents and lifecycle, but not their floating/modal shells. */
@@ -3400,16 +3420,29 @@ fl-focus-notice {
 /* The notice is a notice: where you were, and the check. Its own spacing is what tightens when the window
    does, so that the row #77 reserves for the step goes on holding the step. */
 .focus-notice .resume__next {
+  margin-top: 8px;
   padding: 5px 8px;
 }
 
 .focus-notice .resume__actions {
-  position: sticky;
-  bottom: 0;
+  flex: none;
   flex-wrap: wrap;
   margin-top: 10px;
   padding-block: 4px;
-  background: var(--bg-elevated);
+  background: transparent;
+}
+
+@media (max-height: 760px) {
+  .focus-workspace:has(.focus-notice) .focus-clock {
+    width: min(100%, 112px);
+    box-shadow: none;
+  }
+  .focus-workspace:has(.focus-notice) .focus-controls {
+    margin-top: 6px;
+  }
+  .focus-workspace:has(.focus-notice) .focus-task--active {
+    row-gap: 6px;
+  }
 }
 
 /* In a narrow window keep the clock beside, rather than above, the task. Leave
@@ -3423,7 +3456,7 @@ fl-focus-notice {
    costs the step the height it needs to show its own title and action, which is what
    #77 keeps it from losing. So the strip keeps the decision: where you were, what is
    next, and the three ways to answer it. */
-@media (max-width: 900px) {
+@media (max-width: 900px), (max-height: 720px) {
   .focus-notice .resume__header .muted {
     display: none;
   }

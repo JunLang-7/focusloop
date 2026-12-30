@@ -278,11 +278,33 @@ test('the bottom slot carries the return card and nothing else, and the step cle
        */
       for (const viewport of [
         { width: 1024, height: 768 },
+        { width: 960, height: 640 },
         { width: 800, height: 700 },
       ]) {
         await page.setViewportSize(viewport);
         await taskIsUnobstructed(page);
         await expect(page.getByTestId('task-title')).toBeInViewport({ ratio: 1 });
+        await expect(page.locator('.focus-clock')).toBeInViewport({ ratio: 1 });
+        const reading = page.locator('.focus-notice .resume__reading');
+        const title = await reading.evaluate((node) => {
+          const heading = node.querySelector('h2')!;
+          const text = heading.textContent;
+          heading.textContent = 'Long title '.repeat(120);
+          return text;
+        });
+        await expect
+          .poll(async () =>
+            reading.evaluate(
+              (node) =>
+                node.scrollHeight > node.clientHeight &&
+                node.getBoundingClientRect().bottom <=
+                  node.nextElementSibling!.getBoundingClientRect().top,
+            ),
+          )
+          .toBe(true);
+        await reading.evaluate((node, text) => {
+          node.querySelector('h2')!.textContent = text;
+        }, title);
         await expect(page.getByTestId('resume-continue')).toBeInViewport({ ratio: 1 });
       }
     } finally {

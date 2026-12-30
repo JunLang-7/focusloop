@@ -1225,11 +1225,16 @@ export class FocusPage implements OnDestroy, OnInit {
      * open the learner *did* ask for the plan, so the cap comes off and the step is free to leave the screen.
      */
     const step = panel === null ? stage.querySelector<HTMLElement>('.focus-task') : null;
-    const title = step?.querySelector<HTMLElement>('[data-testid="task-title"]') ?? null;
-    const headroom =
-      title === null
-        ? covered
-        : title.getBoundingClientRect().top - stage.getBoundingClientRect().top;
+    const title = step?.querySelector<HTMLElement>('[data-testid="task-title"]');
+    const clock = step?.querySelector<HTMLElement>('.focus-clock');
+    const top = stage.getBoundingClientRect().top;
+    // Leave the title and clock visible when the controls fit beside the notice.
+    const headroom = title
+      ? Math.min(
+          title.getBoundingClientRect().top,
+          clock?.getBoundingClientRect().top ?? Infinity,
+        ) - top
+      : covered;
     const lift = Math.min(covered, Math.max(0, headroom));
     if (lift > 0) stage.scrollTop += lift;
   }
