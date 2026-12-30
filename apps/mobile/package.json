@@ -1,0 +1,32 @@
+{
+  "name": "@focusloop/mobile",
+  "version": "0.1.0",
+  "private": true,
+  "main": "index.ts",
+  "scripts": {
+    "start": "expo start --go",
+    "android": "expo run:android",
+    "ios": "expo run:ios",
+    "build": "expo export --platform all",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "lint": "eslint index.ts src"
+  },
+  "dependencies": {
+    "@focusloop/phone-link": "workspace:*",
+    "@focusloop/shared-types": "workspace:*",
+    "@react-native-async-storage/async-storage": "2.2.0",
+    "expo": "~58.1.5",
+    "expo-build-properties": "~58.0.12",
+    "expo-camera": "~58.0.15",
+    "expo-crypto": "~58.0.9",
+    "expo-notifications": "~58.1.12",
+    "expo-secure-store": "~58.0.4",
+    "react": "19.3.0",
+    "react-native": "0.88.2",
+    "react-native-safe-area-context": "~5.11.1"
+  },
+  "devDependencies": {
+    "@types/react": "~19.3.4"
+  }
+}

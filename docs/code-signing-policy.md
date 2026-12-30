@@ -64,12 +64,13 @@ version.
 
 ## Privacy
 
-FocusLoop has no account, no telemetry, and no server to send anything to. The full statement is in
+FocusLoop has no account, no telemetry, and no central server. The full statement is in
 [docs/privacy.md](privacy.md).
 
 This program will not transfer any information to other networked systems unless specifically
-requested by the user or the person installing or operating it. The two exceptions are both explicit:
-the browser bridge speaks to `127.0.0.1` on the user's own machine, and a model provider is contacted
+requested by the user or the person installing or operating it. The browser bridge speaks to `127.0.0.1` on the user's own machine.
+Optional local pairing sends current preparation timestamps and the reminder interval to a paired
+phone on the local network. A model provider is contacted
 only when the user has configured a key and switched that provider on, for the single request being
 made. Configuring a third-party model provider means that provider's own privacy policy applies to
 those requests.

@@ -1,0 +1,99 @@
+:host:empty {
+  display: none;
+}
+.card {
+  display: grid;
+  gap: 14px;
+}
+.line,
+.actions,
+.reading,
+.foot,
+.text-button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.line,
+.foot {
+  justify-content: space-between;
+}
+.reading {
+  gap: 18px;
+}
+.time {
+  font-size: 34px;
+  letter-spacing: -0.03em;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+p {
+  margin: 3px 0 0;
+}
+.late {
+  color: var(--warn);
+}
+.track {
+  height: 4px;
+  background: var(--bg-soft);
+  border-radius: 3px;
+  overflow: hidden;
+}
+.track div {
+  height: 100%;
+  background: var(--accent);
+}
+.track .due {
+  background: var(--warn);
+}
+select {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font: inherit;
+  color: var(--text);
+  padding: 8px;
+  background: var(--bg-soft);
+}
+.text-button {
+  gap: 5px;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 13px;
+  background: none;
+  border: 0;
+  padding: 2px;
+  cursor: pointer;
+}
+.text-button:hover,
+.text-button[aria-expanded='true'] {
+  color: var(--accent);
+}
+svg {
+  width: 17px;
+  height: 17px;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  fill: none;
+}
+.extra {
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+.extra .line,
+.extra .actions {
+  margin-top: 12px;
+}
+.instructions {
+  flex: 1 1 245px;
+}
+.instructions p {
+  line-height: 1.65;
+}
+img {
+  border-radius: var(--radius-sm);
+}
+.preparing {
+  border-color: var(--accent-border);
+  background: var(--accent-surface);
+}

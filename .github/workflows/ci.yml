@@ -95,6 +95,10 @@ jobs:
       - name: Workflow hygiene
         run: pnpm verify:workflows
 
+      - name: Mobile release checks
+        if: runner.os == 'Linux'
+        run: node --test scripts/mobile-release.test.mjs
+
       - name: Documentation drift
         run: pnpm verify:docs
 

@@ -36,6 +36,8 @@ extraResources:
     to: licenses/deepseek-harness-MIT.txt
 
 mac:
+  extendInfo:
+    NSLocalNetworkUsageDescription: 'Connect a paired phone to share your FocusLoop preparation timer.'
   icon: resources/icon.icns
   # Ad-hoc signing (`-`), not `null`. There is no Apple Developer account behind
   # this project yet, so the app cannot carry a Developer ID signature and a

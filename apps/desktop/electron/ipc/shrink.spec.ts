@@ -27,6 +27,15 @@ vi.mock('electron', () => ({
   dialog: {},
 }));
 
+const preparation = {
+  view: vi.fn(),
+  command: vi.fn(),
+  reset: vi.fn(),
+  open: vi.fn(),
+  tick: vi.fn(),
+  dispose: vi.fn(),
+};
+
 const draft: AdaptiveTaskDraft = {
   operation: 'SHRINK_TASK',
   sessionId: 's1',
@@ -47,6 +56,7 @@ describe('shrink IPC', () => {
     const unregister = registerIpcHandlers(
       service as unknown as FocusLoopService,
       {} as EventRouter,
+      preparation,
     );
     try {
       await expect(bridge.api.previewShrink()).resolves.toEqual(draft);
@@ -67,6 +77,7 @@ describe('shrink IPC', () => {
     const unregister = registerIpcHandlers(
       service as unknown as FocusLoopService,
       {} as EventRouter,
+      preparation,
     );
     try {
       await expect(bridge.invoke(IPC_CHANNELS.previewShrink, draft)).rejects.toThrow(

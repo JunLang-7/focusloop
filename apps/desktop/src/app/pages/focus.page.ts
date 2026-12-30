@@ -1,3 +1,4 @@
+import { PreparationComponent } from '../components/preparation.component';
 import {
   Component,
   ElementRef,
@@ -66,7 +67,7 @@ const NOTICE_GAP = 16;
 @Component({
   selector: 'fl-focus',
   standalone: true,
-  imports: [TutorPanelComponent, FocusNoticeComponent, AgentPanelComponent],
+  imports: [PreparationComponent, TutorPanelComponent, FocusNoticeComponent, AgentPanelComponent],
   /*
    * Both of these belong to the document rather than to this element. The plan panel is not a
    * modal, so by the time the learner changes their mind, focus may be anywhere on the page — and a
@@ -172,6 +173,7 @@ const NOTICE_GAP = 16;
                     {{ t('focus.startThree') }}
                   </button>
                   <span class="focus-task__time-note">{{ t('focus.readyHint') }}</span>
+                  <fl-preparation [compact]="true" />
                 </div>
                 <!--
                   The agent has something to say in this phase too — an overloaded session is a fact about

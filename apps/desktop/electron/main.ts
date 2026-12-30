@@ -1,14 +1,21 @@
+import { createUsage } from './usage';
 import { BrowserWindow, Menu, Notification, app } from 'electron';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { REMINDER_COPY, coerceLocale, detectLocale } from '@focusloop/shared-types';
+import { createPreparation } from './preparation';
+import {
+  IPC_CHANNELS,
+  PREPARATION_NOTICE,
+  REMINDER_COPY,
+  coerceLocale,
+  detectLocale,
+} from '@focusloop/shared-types';
 import { LOCALE_KEY } from '@focusloop/agent-core';
 import { broadcastTick, registerIpcHandlers } from './ipc/handlers';
 import { createSystemReminder } from './reminders/system-reminder';
 import { createEventRouter } from './event-router';
 import { createService, startBridge } from './service';
 import { createPresenceController } from './presence';
-import { createUsage } from './usage';
 import { createPresenceSampler } from './presence-sampler';
 import { appIconPath } from './app-icon';
 import {
@@ -123,10 +130,42 @@ async function bootstrap(): Promise<void> {
   router.onPublish((response) => presence.handlePublish(response));
   presence.reconcile();
 
+  let notice: Notification | null = null;
+  const preparation = createPreparation({
+    store: service.store,
+    now: Date.now,
+    studying: () => {
+      const session = service.engine.getCurrentSession()?.session;
+      return !!session && (!!session.currentTaskId || session.completedTaskIds.length > 0);
+    },
+    publish: (view) => {
+      for (const window of BrowserWindow.getAllWindows()) {
+        if (!window.isDestroyed()) window.webContents.send(IPC_CHANNELS.onPreparation, view);
+      }
+    },
+    notify: () => {
+      if (!Notification.isSupported()) return;
+      notice = new Notification(PREPARATION_NOTICE[service.engine.getSettings().locale]);
+      notice.on('click', () => surfaceWindow(BrowserWindow.getAllWindows()));
+      notice.show();
+    },
+    dismiss: () => {
+      notice?.close();
+      notice = null;
+    },
+  });
+  router.onPublish(({ event }) => {
+    if (event.type === 'TASK_STARTED' && typeof event.payload['taskId'] === 'string') {
+      void preparation
+        .command('focus')
+        .catch((error) => console.warn('Could not save focus start:', error));
+    }
+  });
   const usage = createUsage(service.store);
   const disposeIpc = registerIpcHandlers(
     service,
     router,
+    preparation,
     {
       sync: () => presence.reconcile(),
       clear: () => {
@@ -159,6 +198,8 @@ async function bootstrap(): Promise<void> {
       devServerUrl,
     });
     presence.installOn(window);
+    window.on('show', preparation.open);
+    window.on('restore', preparation.open);
     return window;
   };
 
@@ -207,6 +248,11 @@ async function bootstrap(): Promise<void> {
      * threshold. Sampling afterwards would delay the learner's interruption by one whole interval.
      */
     sensor.sample();
+    try {
+      preparation.tick();
+    } catch (error) {
+      console.warn('FocusLoop could not deliver its preparation reminder:', error);
+    }
     void systemReminder.reconcile();
     presence.reconcile();
     /*
@@ -231,6 +277,7 @@ async function bootstrap(): Promise<void> {
     presence.dispose();
     presenceSampler.dispose();
     usage.dispose();
+    preparation.dispose();
     disposeIpc();
     service.dispose();
   });

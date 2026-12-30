@@ -1,3 +1,4 @@
+import { PreparationComponent } from '../components/preparation.component';
 import { Component, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { AppStateService } from '../core/app-state.service';
@@ -27,7 +28,7 @@ type ImportProblem = 'missing' | 'format' | 'empty-text';
 @Component({
   selector: 'fl-home',
   standalone: true,
-  imports: [MoodCheckinComponent],
+  imports: [PreparationComponent, MoodCheckinComponent],
   template: `
     <header class="page-head">
       <div>
@@ -36,6 +37,7 @@ type ImportProblem = 'missing' | 'format' | 'empty-text';
         <p class="muted">{{ t('home.subtitle') }}</p>
       </div>
     </header>
+    <fl-preparation />
 
     @if (snapshot(); as current) {
       <section class="card card--accent">
