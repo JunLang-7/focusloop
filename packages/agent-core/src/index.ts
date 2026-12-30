@@ -32,3 +32,4 @@ export * from './engine';
  */
 export * from './test-helpers';
 export * from './usage-limits';
+export * from './usage-sync';
