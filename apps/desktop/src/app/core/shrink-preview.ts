@@ -18,6 +18,7 @@ export class ShrinkPreview {
     private readonly api: ShrinkApi,
     private readonly current: (draft: AdaptiveTaskDraft) => boolean,
     private readonly refresh: () => Promise<void>,
+    private readonly onApplied: (draft: AdaptiveTaskDraft) => void,
   ) {}
 
   cancel(): void {
@@ -49,7 +50,12 @@ export class ShrinkPreview {
     try {
       const applied = this.current(draft) && (await this.api.confirmShrink(draft));
       await this.refresh();
-      this.notice.set(applied ? 'focus.appliedShrink' : 'focus.staleShrink');
+      if (applied && this.current(draft)) {
+        this.onApplied(draft);
+        this.notice.set('focus.appliedShrink');
+      } else {
+        this.notice.set('focus.staleShrink');
+      }
     } catch {
       this.notice.set('focus.failedShrink');
     } finally {

@@ -6,7 +6,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.2.0-alpha.2]
+
+### Security
+
+- Update transitive Vite to 7.3.8 and cross-spawn to 7.1.2 for GHSA-p4f5-76q4-ffq7 and
+  GHSA-ghv9-86vm-4v8m.
+
+### Added
+
+- Opt-in tray companion with optional shortcuts, muted notices and local window activity controls.
+- Preview and confirm a smaller step offline. The active session keeps the updated focus and
+  estimate across interruptions and restarts without changing the source course.
+
 ### Fixed
+
+- Confirming a smaller step also shortens the current focus clock without restarting elapsed time.
 
 - Live provider smoke failures now identify the request phase and a fixed stream diagnostic,
   distinguishing token-limited output, missing stream termination and malformed SSE without

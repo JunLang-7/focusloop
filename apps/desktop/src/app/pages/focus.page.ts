@@ -659,6 +659,13 @@ export class FocusPage implements OnDestroy, OnInit {
     (draft) =>
       this.snapshot()?.session.id === draft.sessionId && this.task()?.id === draft.sourceTaskId,
     () => this.state.refresh(),
+    (draft) =>
+      this.focusTimer.shrink(
+        draft.sessionId,
+        draft.sourceTaskId,
+        draft.estimatedMinutes,
+        Date.now(),
+      ),
   );
   protected readonly ambientSound = this.state.ambientSound;
   private readonly timer = this.focusTimer.state;
