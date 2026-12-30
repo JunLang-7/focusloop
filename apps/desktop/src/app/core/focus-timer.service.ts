@@ -1,5 +1,5 @@
 import { Injectable, signal } from '@angular/core';
-import { createFocusTimer, tick, type FocusTimerState } from './focus-timer';
+import { createFocusTimer, shrinkTimer, tick, type FocusTimerState } from './focus-timer';
 
 interface FocusTimerOwner {
   readonly sessionId: string;
@@ -41,6 +41,11 @@ export class FocusTimerService {
     }
 
     this.state.update((value) => tick(value, now));
+  }
+
+  shrink(sessionId: string, taskId: string, minutes: number, now: number): void {
+    if (this.owner?.sessionId !== sessionId || this.owner.taskId !== taskId) return;
+    this.state.update((timer) => shrinkTimer(timer, minutes, now));
   }
 
   /** Replace the local state after an explicit timer transition. */

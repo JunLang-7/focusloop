@@ -1,6 +1,6 @@
 {
   "name": "@focusloop/extension",
-  "version": "0.2.0-alpha.1",
+  "version": "0.2.0-alpha.2",
   "private": true,
   "description": "FocusLoop browser bridge — Manifest V3, metadata only.",
   "type": "module",

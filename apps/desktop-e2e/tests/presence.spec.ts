@@ -171,6 +171,70 @@ test('closing the window hides it in companion mode, and the run carries on with
   }
 });
 
+test('offline smaller step survives tray interruption, visible resume and restart', async () => {
+  test.setTimeout(60_000);
+  const profile = mkdtempSync(join(tmpdir(), 'focusloop-presence-shrink-'));
+  let { app, page } = await launch(profile);
+  try {
+    await page.context().setOffline(true);
+    await startSession(page);
+    const active = () => page.locator('.focus-task--active');
+    const estimate = () => active().locator('.focus-task__meta .muted');
+    const current = () => page.evaluate(() => globalThis.focusloop.getCurrentSession());
+    await expect(estimate()).toContainText(/\b3\b/);
+    const session = (await current())!.session;
+    expect(session.currentTaskId).toBeTruthy();
+    const identity = { id: session.id, currentTaskId: session.currentTaskId };
+    await page.getByRole('button', { name: 'Preview a smaller step' }).click();
+    const preview = page.getByTestId('shrink-preview');
+    const shorter = (await preview.locator('p').innerText()).trim();
+    expect(shorter).toBeTruthy();
+    await expect(active().locator('.focus-task__instructions')).not.toHaveText(shorter);
+    await preview.getByRole('button', { name: 'Use smaller step' }).click();
+
+    async function verifyStep(stage: string): Promise<void> {
+      await expect(estimate()).toContainText(/\b2\b/);
+      await expect(active().locator('.focus-task__instructions')).toHaveText(shorter);
+      expect((await current())?.session).toMatchObject(identity);
+      const clock = page.locator('.focus-clock__value');
+      await expect(clock).toBeVisible();
+      expect.soft(await clock.innerText(), stage).toMatch(/^0?(?:2:00|1:[0-5]\d)$/);
+    }
+
+    await verifyStep('clock after shrink');
+    await choosePresenceMode(page, 'tray');
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.close());
+    const visible = () =>
+      app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.isVisible());
+    await expect.poll(visible).toBe(false);
+    await fireDemoEvent(page, 'distraction');
+    await fireDemoEvent(page, 'return');
+    await expect
+      .poll(() => page.evaluate((id) => globalThis.focusloop.getResumeCard(id), identity.id))
+      .not.toBeNull();
+    expect(await visible()).toBe(false);
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.show());
+    await expect.poll(visible).toBe(true);
+    const resume = page.getByTestId('resume-continue');
+    await resume.click();
+    await expect(resume).toBeHidden();
+    await verifyStep('clock after resume');
+
+    // Let Playwright close the window without sending it back to the tray.
+    await choosePresenceMode(page, 'window');
+    await app.close();
+    ({ app, page } = await launch(profile));
+    await page.context().setOffline(true);
+    await page.locator('.shell').waitFor();
+    await openSidebar(page);
+    await page.getByTestId('nav-focus').click();
+    await verifyStep('clock after restart');
+  } finally {
+    await app.close();
+    rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
+  }
+});
+
 test('closing the window is still the end of it in window mode', async () => {
   const profile = mkdtempSync(join(tmpdir(), 'focusloop-presence-window-'));
   const { app, page } = await launch(profile);

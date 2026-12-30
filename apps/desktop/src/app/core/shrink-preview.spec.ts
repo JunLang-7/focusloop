@@ -20,10 +20,20 @@ function setup() {
   };
   const refresh = vi.fn().mockResolvedValue(undefined);
   const current = vi.fn().mockReturnValue(true);
-  return { api, refresh, current, flow: new ShrinkPreview(api, current, refresh) };
+  const adjust = vi.fn();
+  return { api, refresh, current, adjust, flow: new ShrinkPreview(api, current, refresh, adjust) };
 }
 
 describe('ShrinkPreview', () => {
+  it('skips adjustment when refresh replaces the owner', async () => {
+    const { flow, refresh, current, adjust } = setup();
+    await flow.preview();
+    refresh.mockImplementationOnce(async () => current.mockReturnValue(false));
+    await flow.confirm();
+    expect(adjust).not.toHaveBeenCalled();
+    expect(flow.notice()).toBe('focus.staleShrink');
+  });
+
   it('allows cancellation without applying or refreshing', async () => {
     const { flow, api, refresh } = setup();
     await flow.preview();
@@ -37,7 +47,7 @@ describe('ShrinkPreview', () => {
   it.each([true, false])(
     'consumes the reviewed draft once and refreshes for applied=%s',
     async (applied) => {
-      const { flow, api, refresh } = setup();
+      const { flow, api, refresh, adjust } = setup();
       api.confirmShrink.mockResolvedValue(applied);
       await Promise.all([flow.preview(), flow.preview()]);
       expect(api.previewShrink).toHaveBeenCalledTimes(1);
@@ -46,6 +56,8 @@ describe('ShrinkPreview', () => {
       expect(api.confirmShrink).toHaveBeenCalledTimes(1);
       expect(api.confirmShrink).toHaveBeenCalledWith(draft);
       expect(refresh).toHaveBeenCalledTimes(1);
+      expect(adjust).toHaveBeenCalledTimes(applied ? 1 : 0);
+      if (applied) expect(adjust).toHaveBeenCalledWith(draft);
       expect(flow.draft()).toBeNull();
       expect(flow.notice()).toBe(applied ? 'focus.appliedShrink' : 'focus.staleShrink');
     },

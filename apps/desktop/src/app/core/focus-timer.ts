@@ -97,6 +97,24 @@ export function tick(timer: FocusTimerState, now: number): FocusTimerState {
   );
 }
 
+/** Cap the total commitment, counting only time spent running. */
+export function shrinkTimer(timer: FocusTimerState, minutes: number, now: number): FocusTimerState {
+  const durationMs = minutes * MINUTE_MS;
+  if (!Number.isFinite(durationMs) || durationMs <= 0 || durationMs >= timer.durationMs)
+    return timer;
+  const current = tick(timer, now);
+  const elapsed = timer.durationMs - Math.min(timer.remainingMs, current.remainingMs);
+  const remaining = durationMs - elapsed;
+  if (remaining <= 0) return state('expired', durationMs, 0, timer.startedAtMs);
+  return state(
+    current.phase,
+    durationMs,
+    remaining,
+    timer.startedAtMs,
+    current.phase === 'active' ? nowFor(now) + remaining : undefined,
+  );
+}
+
 /** Freeze an active timer. Time elapsed between calls is accounted for before pausing. */
 export function pause(timer: FocusTimerState, now: number): FocusTimerState {
   const current = tick(timer, now);
