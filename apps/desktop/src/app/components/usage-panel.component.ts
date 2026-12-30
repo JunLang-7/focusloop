@@ -3,7 +3,7 @@ import { FormsModule } from '@angular/forms';
 import type { UsageSettings, UsageSnapshot } from '@focusloop/shared-types';
 import { focusLoopApi } from '../core/app-state.service';
 import { I18nService, type MessageKey } from '../core/i18n/i18n.service';
-import { usageKey, usageRows } from '../core/usage-view';
+import { remainingSeconds, usageKey, usageRows } from '../core/usage-view';
 
 /** Local foreground totals, browser connectivity and daily limit controls. */
 @Component({
@@ -139,6 +139,21 @@ import { usageKey, usageRows } from '../core/usage-view';
               <span class="amount">
                 {{ t('usage.time', { min: row.min.toString(), sec: row.sec.toString() }) }} /
                 {{ row.limit ? t('usage.limit', { min: row.limit.toString() }) : t('usage.free') }}
+                @let left = remaining(row);
+                @if (left !== null) {
+                  <div
+                    [style.color]="left === 0 ? 'var(--danger)' : left <= 60 ? 'var(--warn)' : null"
+                  >
+                    {{
+                      left === 0
+                        ? t('usage.exhausted')
+                        : t('usage.remaining', {
+                            min: floor(left / 60).toString(),
+                            sec: (left % 60).toString(),
+                          })
+                    }}
+                  </div>
+                }
               </span>
               <button
                 class="btn btn--small"
@@ -172,6 +187,8 @@ import { usageKey, usageRows } from '../core/usage-view';
   `,
 })
 export class UsagePanelComponent implements OnInit, OnDestroy {
+  readonly remaining = remainingSeconds;
+  readonly floor = Math.floor;
   readonly t = inject(I18nService).t;
   readonly data = signal<UsageSnapshot | null>(null);
   readonly busy = signal(false);

@@ -1,7 +1,24 @@
 import { describe, expect, it } from 'vitest';
-import { usageKey, usageRows } from './usage-view';
+import { remainingSeconds, usageKey, usageRows } from './usage-view';
 
 describe('daily usage', () => {
+  it('ranks exact durations and rounds remaining time up to the next second', () => {
+    const rows = usageRows({
+      day: '2026-12-30',
+      status: 'running',
+      connectedBrowsers: [],
+      settings: { enabled: true, limits: { 'app:a.exe': 1, 'group:douyin': 1 } },
+      usedMs: { 'app:a.exe': 59999, 'app:b.exe': 59500, 'group:douyin': 61001 },
+    });
+    expect(rows.map((r) => r.key)).toEqual([
+      'group:douyin',
+      'app:a.exe',
+      'app:b.exe',
+      'group:browsers',
+    ]);
+    expect(rows.map(remainingSeconds)).toEqual([0, 1, null, null]);
+    expect(remainingSeconds({ min: 1, sec: 0, limit: 1 })).toBe(0);
+  });
   it('normalizes rules and validates whole daily minutes', () => {
     expect(usageKey('app', ' GAME.EXE ', 1)).toBe('app:game.exe');
     expect(usageKey('site', 'Example.COM', 1440)).toBe('site:example.com');
@@ -30,6 +47,7 @@ describe('daily usage', () => {
         'app:chrome.exe': 65000,
       },
     });
+    expect(remainingSeconds(rows.find((r) => r.key === 'site:example.com')!)).toBe(0);
     expect(rows.filter((r) => r.key.startsWith('site:'))).toEqual([
       { key: 'site:example.com', min: 1, sec: 0, limit: 1 },
       { key: 'site:b.example.com', min: 0, sec: 30, limit: 2 },

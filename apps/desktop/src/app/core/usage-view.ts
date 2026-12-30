@@ -36,8 +36,13 @@ export function usageRows(snapshot: UsageSnapshot) {
     if (!covered) keys.add(key);
     totals.set(key, (totals.get(key) ?? 0) + ms);
   }
-  return Array.from(keys, (key) => {
+  const ranked = [...keys].sort((a, b) => (totals.get(b) ?? 0) - (totals.get(a) ?? 0));
+  return ranked.map((key) => {
     const seconds = Math.floor((totals.get(key) ?? 0) / 1000);
     return { key, limit: limits[key], min: Math.floor(seconds / 60), sec: seconds % 60 };
   });
+}
+
+export function remainingSeconds(row: { limit?: number | undefined; min: number; sec: number }) {
+  return row.limit === undefined ? null : Math.max(0, row.limit * 60 - row.min * 60 - row.sec);
 }
