@@ -2,7 +2,16 @@
 
 打开电脑或手机上的 FocusLoop，就能看到准备了多久。默认 5 分钟后提醒一次。可以改成 1、3、10 或 15 分钟，计时起点不变。比如 9 点打开，9 点 03 分把时长从 5 分钟改为 10 分钟，提醒时间就是 9 点 10 分。
 
-## 在这台 Mac 上试用
+## 安装独立应用
+
+在包含手机端的 [GitHub Release](https://github.com/nianpingy-cpu/focusloop/releases) 中下载对应文件，用同一版本的 `SHA256SUMS.txt` 校验下载。两端均可独立运行，无需 Expo Go。
+
+- Android 用户下载已签名的 `FocusLoop-Android.apk`，传到手机上打开安装。
+- iPhone 用户下载 `FocusLoop-iOS-unsigned.ipa`。这是未签名的真机包，安装前需自行完成 Apple 签名。
+
+首次运行时允许通知。需要联动时，手机和电脑连接同一可信 Wi-Fi，在电脑首页点「连接手机」→「开启局域网配对」，再用手机端的「连接电脑」扫描配对码。
+
+## 从 Mac 试用开发版
 
 1. 打开包含此功能的 FocusLoop 桌面版。旧版安装包没有手机入口。
 2. iPhone 或安卓手机安装支持 Expo SDK 58 的 [Expo Go](https://expo.dev/go)。电脑与手机使用同一个可信 Wi-Fi。

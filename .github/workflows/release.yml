@@ -11,7 +11,7 @@ on:
 
 # Read by default, like every other workflow here. Only the publishing job
 # writes, and it asks for `contents: write` on itself rather than granting it to
-# the ten jobs that only read.
+# the jobs that only read.
 permissions:
   contents: read
 
@@ -36,7 +36,11 @@ jobs:
   deep:
     name: deep checks
     uses: ./.github/workflows/deep-checks.yml
-    secrets: inherit
+    secrets:
+      DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+      OPENAI_COMPATA_API_KEY: ${{ secrets.OPENAI_COMPATA_API_KEY }}
+      OPENAI_COMPATA_BASE_URL: ${{ secrets.OPENAI_COMPATA_BASE_URL }}
+      OPENAI_COMPATA_MODEL: ${{ secrets.OPENAI_COMPATA_MODEL }}
 
   # -------------------------------------------------------------- packaging
   package-windows:
@@ -211,6 +215,90 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # Use the native build scripts from the same commit as the desktop packages.
+  package-mobile:
+    name: package ${{ matrix.platform }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: android
+            runner: ubuntu-24.04
+            extension: apk
+          - platform: ios
+            runner: macos-26
+            extension: ipa
+    env:
+      EXPO_NO_TELEMETRY: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: pnpm
+      - name: Install the mobile workspace
+        run: pnpm --filter @focusloop/mobile... install --frozen-lockfile
+      - name: Select JDK 21 and install Android build tools
+        if: matrix.platform == 'android'
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
+            'platforms;android-37.0' 'build-tools;37.0.0' 'ndk;27.1.12297006' 'cmake;3.22.1'
+      - name: Set the native version and build number
+        run: node scripts/set-mobile-version.mjs
+      - name: Build and validate the native package
+        run: bash apps/mobile/scripts/package-${{ matrix.platform }}.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mobile-${{ matrix.platform }}
+          path: apps/mobile/dist/FocusLoop-unsigned.${{ matrix.extension }}
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+
+  # Gradle, pnpm and the other builds never run on the signing machine.
+  sign-android:
+    name: sign and verify Android
+    needs: [ci, deep, package-mobile]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: ${{ github.event_name == 'push' && 'android-release' || 'android-rehearsal' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mobile-android
+          path: unsigned
+      - name: Install the signing tools
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'build-tools;37.0.0'
+      - name: Sign a tag build with the release key
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ vars.ANDROID_KEY_ALIAS }}
+        run: bash scripts/sign-android-release.sh
+      - name: Sign the rehearsal with a disposable key
+        if: github.event_name == 'workflow_dispatch'
+        run: bash scripts/sign-android-release.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signed-android
+          path: signed/*.apk
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+
   # ---------------------------------------------------------- install smoke
   #
   # Building an installer proves the toolchain ran. Installing it proves the
@@ -310,9 +398,7 @@ jobs:
 
   # -------------------------------------------------------------- publish
   #
-  # Only a tag may create a release. A dispatched rehearsal runs everything
-  # above and stops here, because a release cannot be attached to a branch — but
-  # it still uploads every artefact so they can be inspected.
+  # A manual run is a rehearsal even when the selected ref is a tag.
   publish:
     name: checksums and release
     runs-on: ubuntu-24.04
@@ -326,59 +412,44 @@ jobs:
       - package-windows
       - package-macos
       - package-extension
+      - package-mobile
+      - sign-android
       - smoke-windows
       - smoke-macos
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: artefacts
-          merge-multiple: true
 
-      - name: Collect the release files
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p dist
-          cp artefacts/FocusLoop-Setup-*.exe dist/
-          cp artefacts/FocusLoop-Setup-*.dmg dist/
-          cp artefacts/focusloop-extension.zip dist/
-          ls -lh dist
-
-      - name: Checksums
-        shell: bash
-        run: |
-          set -euo pipefail
-          cd dist
-          sha256sum FocusLoop-Setup-x64.exe FocusLoop-Setup-arm64.exe \
-                   FocusLoop-Setup-arm64.dmg FocusLoop-Setup-x64.dmg \
-                   focusloop-extension.zip > ../SHA256SUMS.txt
-          cd ..
-          cat SHA256SUMS.txt
+      - name: Collect and checksum the seven downloads
+        run: bash scripts/collect-release.sh
 
       - name: Publish the release
-        if: startsWith(github.ref, 'refs/tags/')
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
           draft: true
           generate_release_notes: true
+          fail_on_unmatched_files: true
           files: |
             dist/FocusLoop-Setup-x64.exe
             dist/FocusLoop-Setup-arm64.exe
             dist/FocusLoop-Setup-arm64.dmg
             dist/FocusLoop-Setup-x64.dmg
             dist/focusloop-extension.zip
-            SHA256SUMS.txt
+            dist/FocusLoop-Android.apk
+            dist/FocusLoop-iOS-unsigned.ipa
+            dist/SHA256SUMS.txt
 
       - name: Upload the rehearsed artefacts
-        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: focusloop-release
-          path: |
-            dist/FocusLoop-Setup-x64.exe
-            dist/FocusLoop-Setup-arm64.exe
-            dist/FocusLoop-Setup-arm64.dmg
-            dist/FocusLoop-Setup-x64.dmg
-            dist/focusloop-extension.zip
-            SHA256SUMS.txt
+          path: dist/
+          if-no-files-found: error
           retention-days: 7
