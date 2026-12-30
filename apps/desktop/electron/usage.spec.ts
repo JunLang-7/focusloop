@@ -27,8 +27,40 @@ function fixture(warn = vi.fn()) {
     time += ms;
     sample(exe, idle, minimize, issue);
   };
-  return { tick, app, open, minimize, stop };
+  return { tick, app, open, minimize, stop, map };
 }
+
+it('restores the same local date across clock changes and restart, then erases every date', () => {
+  const { app, tick, open, map } = fixture();
+  tick('a.exe');
+  tick('a.exe');
+  const read = () => JSON.parse(map.get('usage-today-v1')!);
+  const id = read().deviceId;
+  expect(id).toBeTruthy();
+  tick('b.exe', 86400000);
+  expect(app.snapshot()).toMatchObject({ hasHistory: true, usedMs: {} });
+  tick('b.exe');
+  expect(read().deviceId).toBe(id);
+  app.dispose();
+  const next = open();
+  tick('a.exe', -86400000);
+  expect(next.snapshot().usedMs).toEqual({ 'app:a.exe': 1000 });
+  next.clear();
+  expect(read()).toBeNull();
+  tick('b.exe', 86400000);
+  expect(next.snapshot().hasHistory).toBe(false);
+  tick('b.exe');
+  expect(read().deviceId).not.toBe(id);
+});
+
+it('bounds device history to seven active local dates', () => {
+  const { tick, map } = fixture();
+  for (let i = 0; i < 10; i++) {
+    tick('a.exe', 86400000);
+    tick('a.exe');
+  }
+  expect(Object.keys(JSON.parse(map.get('usage-today-v1')!).history)).toHaveLength(6);
+});
 
 it('extends both Douyin surfaces for today only and restores blocking at the new limit', () => {
   const { app, tick, open, minimize } = fixture();

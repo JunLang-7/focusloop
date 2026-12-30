@@ -187,6 +187,7 @@ import { remainingSeconds, usageKey, usageRows } from '../core/usage-view';
         <details class="small muted">
           <summary>{{ t('usage.details') }}</summary>
           <p>{{ t('usage.hint') }} {{ t('usage.overlap') }}</p>
+          <p>{{ t('usage.retention') }}</p>
           @if (hasHistory()) {
             <button class="btn btn--danger" [disabled]="busy()" (click)="clear()">
               {{ t('usage.clear') }}
@@ -231,7 +232,7 @@ export class UsagePanelComponent implements OnInit, OnDestroy {
         return 'usage.unavailable';
     }
   });
-  readonly hasHistory = computed(() => Object.keys(this.data()?.usedMs ?? {}).length > 0);
+  readonly hasHistory = computed(() => this.data()?.hasHistory ?? false);
   kind = 'group:douyin';
   name = '';
   minutes = 30;

@@ -546,7 +546,10 @@ const en = {
   'usage.enable': 'Enable limits',
   'usage.disable': 'Disable limits',
   'usage.clear': 'Clear usage',
-  'usage.confirm': 'Clear recorded usage? This cannot be undone.',
+  'usage.confirm':
+    'Clear all local usage and temporary extensions? Daily limits stay. This cannot be undone.',
+  'usage.retention':
+    'Up to seven active dates are kept locally. Changing time zones restores usage for the local date.',
   'usage.idle': 'Idle · timer paused',
   'usage.denied': 'Access denied · app time not counted',
   'usage.unidentified': 'Unidentified or excluded window',

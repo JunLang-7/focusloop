@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { recordUsage, blockedSites, limitedApp, reached } from '@focusloop/agent-core';
 import type { UsageSettings, UsageSnapshot } from '@focusloop/shared-types';
 import { watchForeground } from './windows-usage';
@@ -19,6 +20,10 @@ interface Store {
 
 const PREF = 'usage-settings-v1';
 const TOTALS = 'usage-today-v1';
+interface DailyUsage {
+  usedMs: Record<string, number>;
+  extraMinutes: Record<string, number>;
+}
 const off = (): UsageSettings => ({ enabled: false, limits: {} });
 const dayOf = (t: number) => {
   const d = new Date(t);
@@ -41,6 +46,16 @@ export function createUsage(
   let day = dayOf(now());
   let usedMs: Record<string, number> = {};
   let extraMinutes: Record<string, number> = {};
+  let deviceId: string | undefined;
+  const history = new Map<string, DailyUsage>();
+  function forget() {
+    deviceId = undefined;
+    history.clear();
+    extraMinutes = {};
+    usedMs = {};
+    tabs.clear();
+    last = undefined;
+  }
   function effective() {
     const limits = { ...settings.limits };
     for (const [key, extra] of Object.entries(extraMinutes)) {
@@ -56,14 +71,31 @@ export function createUsage(
   let generation = 0;
   const tabs = new Map<string, { host: string; at: number }>();
   function resetDay(t: number) {
-    if (day === dayOf(t)) return;
-    day = dayOf(t);
-    extraMinutes = {};
-    usedMs = {};
+    const next = dayOf(t);
+    if (day === next) return;
+    if (Object.keys(usedMs).length) history.set(day, { usedMs, extraMinutes });
+    day = next;
+    const saved = history.get(day);
+    history.delete(day);
+    // Keep the last six other active dates. A time-zone change may revisit one.
+    while (history.size > 6) history.delete(history.keys().next().value!);
+    extraMinutes = saved?.extraMinutes ?? {};
+    usedMs = saved?.usedMs ?? {};
+    tabs.clear();
     last = undefined;
   }
-  function persist() {
-    store.setMeta(TOTALS, JSON.stringify({ day, usedMs, extraMinutes }));
+  function persist(extra = extraMinutes) {
+    if (Object.keys(usedMs).length) deviceId ??= randomUUID();
+    store.setMeta(
+      TOTALS,
+      JSON.stringify({
+        deviceId,
+        day,
+        usedMs,
+        extraMinutes: extra,
+        history: Object.fromEntries(history),
+      }),
+    );
   }
   function disable() {
     generation++;
@@ -93,8 +125,7 @@ export function createUsage(
           if (!store.getMeta(PREF)) {
             disable();
             settings = off();
-            extraMinutes = {};
-            usedMs = {};
+            forget();
             return;
           }
           const t = now();
@@ -144,9 +175,25 @@ export function createUsage(
   }
   try {
     const data = JSON.parse(store.getMeta(TOTALS) ?? 'null');
-    if (data?.day === day && data.extraMinutes && typeof data.extraMinutes === 'object')
-      extraMinutes = data.extraMinutes;
-    if (data?.day === day && data.usedMs && typeof data.usedMs === 'object') usedMs = data.usedMs;
+    if (typeof data?.deviceId === 'string') deviceId = data.deviceId;
+    const restore = (date: string, entry: Partial<DailyUsage> | null) => {
+      if (
+        !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+        !entry?.usedMs ||
+        typeof entry.usedMs !== 'object' ||
+        !Object.keys(entry.usedMs).length
+      )
+        return;
+      history.set(date, { usedMs: entry.usedMs, extraMinutes: entry.extraMinutes ?? {} });
+    };
+    for (const [date, entry] of Object.entries<DailyUsage>(data?.history ?? {}).slice(-6))
+      restore(date, entry);
+    if (data?.day) restore(data.day, data);
+    const today = history.get(day);
+    history.delete(day);
+    if (history.size > 6) history.delete(history.keys().next().value!);
+    usedMs = today?.usedMs ?? {};
+    extraMinutes = today?.extraMinutes ?? {};
     const prefs = JSON.parse(store.getMeta(PREF) ?? 'null');
     if (prefs?.enabled === true && prefs.limits && typeof prefs.limits === 'object')
       settings = prefs;
@@ -160,6 +207,7 @@ export function createUsage(
     resetDay(t);
     return {
       day,
+      hasHistory: history.size > 0 || Object.keys(usedMs).length > 0,
       settings: structuredClone(settings),
       usedMs: { ...usedMs },
       extraMinutes: { ...extraMinutes },
@@ -171,6 +219,11 @@ export function createUsage(
     snapshot,
     configure(next) {
       resetDay(now());
+      for (const entry of history.values()) {
+        for (const key of Object.keys(entry.extraMinutes)) {
+          if (next.limits[key] !== settings.limits[key]) delete entry.extraMinutes[key];
+        }
+      }
       for (const key of Object.keys(extraMinutes)) {
         if (next.limits[key] !== settings.limits[key]) delete extraMinutes[key];
       }
@@ -198,16 +251,13 @@ export function createUsage(
       )
         throw new Error('Cannot extend this budget');
       const next = { ...extraMinutes, [key]: (extraMinutes[key] ?? 0) + 5 };
-      store.setMeta(TOTALS, JSON.stringify({ day, usedMs, extraMinutes: next }));
+      persist(next);
       extraMinutes = next;
       return snapshot();
     },
     clear() {
-      extraMinutes = {};
-      usedMs = {};
-      last = undefined;
-      tabs.clear();
-      persist();
+      store.setMeta(TOTALS, 'null');
+      forget();
       return snapshot();
     },
     browser(browser, host) {
@@ -218,7 +268,7 @@ export function createUsage(
       return blockedSites(effective(), usedMs, browser);
     },
     reset() {
-      extraMinutes = {};
+      forget();
       disable();
       settings = off();
       usedMs = {};

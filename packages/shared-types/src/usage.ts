@@ -8,6 +8,7 @@ export interface UsageSettings {
 export interface UsageSnapshot {
   settings: UsageSettings;
   day: string;
+  hasHistory?: boolean;
   usedMs: Record<string, number>;
   extraMinutes?: Record<string, number>;
   status: string;
