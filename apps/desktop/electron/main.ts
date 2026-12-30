@@ -161,7 +161,19 @@ async function bootstrap(): Promise<void> {
         .catch((error) => console.warn('Could not save focus start:', error));
     }
   });
-  const usage = createUsage(service.store);
+  const usage = createUsage(service.store, undefined, undefined, undefined, () => {
+    if (!Notification.isSupported()) return;
+    const zh = service.engine.getSettings().locale === 'zh';
+    const alert = new Notification({
+      title: 'FocusLoop',
+      silent: true,
+      body: zh
+        ? '今日使用额度只剩一分钟以内，请保存进度。'
+        : 'A minute or less remains on a daily limit. Save your work.',
+    });
+    alert.on('click', () => surfaceWindow(BrowserWindow.getAllWindows()));
+    alert.show();
+  });
   const disposeIpc = registerIpcHandlers(
     service,
     router,

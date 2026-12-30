@@ -82,9 +82,7 @@ export function addUsage(usedMs: Totals, exe: string, host: string, ms: number):
   if (site === 'douyin.com') add('group:douyin');
 }
 
-export function reached(settings: UsageSettings, usedMs: Totals, key: string): boolean {
-  const minutes = settings.limits[key] ?? 0;
-  if (!settings.enabled || !(minutes >= 1 && minutes <= 1440)) return false;
+function totalFor(usedMs: Totals, key: string): number {
   let total = usedMs[key] ?? 0;
   if (key.startsWith('site:')) {
     const suffix = '.' + key.slice(5);
@@ -92,7 +90,36 @@ export function reached(settings: UsageSettings, usedMs: Totals, key: string): b
       if (host.startsWith('site:') && host.endsWith(suffix)) total += ms;
     }
   }
-  return total >= minutes * 60000;
+  return total;
+}
+
+export function reached(settings: UsageSettings, usedMs: Totals, key: string): boolean {
+  const minutes = settings.limits[key] ?? 0;
+  return (
+    settings.enabled && minutes >= 1 && minutes <= 1440 && totalFor(usedMs, key) >= minutes * 60000
+  );
+}
+
+/** One alert per crossing, including when several nested budgets cross together. */
+export function recordUsage(
+  settings: UsageSettings,
+  usedMs: Totals,
+  exe: string,
+  host: string,
+  ms: number,
+): boolean {
+  if (!settings.enabled) return false;
+  const delta: Totals = {};
+  addUsage(delta, exe, host, ms);
+  for (const [key, value] of Object.entries(delta)) usedMs[key] = (usedMs[key] ?? 0) + value;
+  return Object.entries(settings.limits).some(([key, minutes]) => {
+    const added = totalFor(delta, key);
+    if (!added || minutes < 1 || minutes > 1440) return false;
+    const budget = minutes * 60000;
+    const threshold = budget - Math.min(60000, budget / 2);
+    const total = totalFor(usedMs, key);
+    return total < budget && total >= threshold && total - added < threshold;
+  });
 }
 
 export function limitedApp(settings: UsageSettings, usedMs: Totals, exe: string): boolean {

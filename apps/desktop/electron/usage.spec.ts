@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest';
 import { createUsage } from './usage';
 import type { watchForeground } from './windows-usage';
 
-function fixture() {
+function fixture(warn = vi.fn()) {
   const map = new Map<string, string>();
   let time = new Date(2026, 5, 2, 12).getTime();
   let sample: Parameters<typeof watchForeground>[0];
@@ -18,6 +18,7 @@ function fixture() {
       watch,
       () => time,
       true,
+      warn,
     );
   const app = open();
   expect(watch).not.toHaveBeenCalled();
@@ -48,6 +49,44 @@ it('extends both Douyin surfaces for today only and restores blocking at the new
   expect(next.browser('chrome', '')).toContain('douyin.com');
   tick('douyin.exe', 86400000);
   expect(next.snapshot().extraMinutes).toEqual({});
+});
+
+it('warns once across restart and linked targets, then again after an explicit extension', () => {
+  const warn = vi.fn();
+  const { app, tick, open } = fixture(warn);
+  tick('douyin.exe');
+  for (let i = 0; i < 29; i++) tick('douyin.exe');
+  expect(warn).not.toHaveBeenCalled();
+  app.browser('chrome', 'www.douyin.com');
+  tick('chrome.exe');
+  expect(warn).toHaveBeenCalledTimes(1);
+  app.dispose();
+  const next = open();
+  tick('douyin.exe');
+  for (let i = 0; i < 30; i++) tick('douyin.exe');
+  expect(warn).toHaveBeenCalledTimes(1);
+  next.extend('group:douyin');
+  for (let i = 0; i < 240; i++) tick('douyin.exe');
+  expect(warn).toHaveBeenCalledTimes(2);
+});
+
+it('coalesces parent and browser warnings without losing enforcement on notification failure', () => {
+  const warn = vi.fn(() => {
+    throw new Error('unavailable');
+  });
+  const { app, tick, minimize } = fixture(warn);
+  app.configure({
+    enabled: true,
+    limits: { 'site:example.org': 2, 'group:browsers': 2, 'app:chrome.exe': 1 },
+  });
+  tick('chrome.exe');
+  for (let i = 0; i < 60; i++) {
+    app.browser('chrome', 'x.example.org');
+    tick('chrome.exe');
+  }
+  expect(warn).toHaveBeenCalledTimes(2);
+  expect(minimize).toHaveBeenCalledOnce();
+  expect(app.snapshot().status).toBe('running');
 });
 
 it('shares one clock across native and web video, persists limits and enforces re-entry', () => {

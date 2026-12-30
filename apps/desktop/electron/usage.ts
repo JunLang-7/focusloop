@@ -1,4 +1,4 @@
-import { addUsage, blockedSites, limitedApp, reached } from '@focusloop/agent-core';
+import { recordUsage, blockedSites, limitedApp, reached } from '@focusloop/agent-core';
 import type { UsageSettings, UsageSnapshot } from '@focusloop/shared-types';
 import { watchForeground } from './windows-usage';
 
@@ -35,6 +35,7 @@ export function createUsage(
   watch = watchForeground,
   now = Date.now,
   supported = process.platform === 'win32',
+  warn?: () => void,
 ): UsageController {
   let settings = off();
   let day = dayOf(now());
@@ -108,11 +109,19 @@ export function createUsage(
           }
           const name = exe.toLowerCase();
           const browser = name === 'chrome.exe' ? 'chrome' : name === 'msedge.exe' ? 'edge' : '';
+          const policy = effective();
           if (dt > 0 && dt <= 2500) {
-            addUsage(usedMs, name, fresh(browser, t)?.host ?? '', dt);
+            const nearing = recordUsage(policy, usedMs, name, fresh(browser, t)?.host ?? '', dt);
             persist();
+            if (nearing) {
+              try {
+                warn?.();
+              } catch {
+                /* Notification failures must not disable enforcement. */
+              }
+            }
           }
-          if (limitedApp(effective(), usedMs, name)) limit();
+          if (limitedApp(policy, usedMs, name)) limit();
         } catch {
           last = undefined;
           status = 'unavailable';
