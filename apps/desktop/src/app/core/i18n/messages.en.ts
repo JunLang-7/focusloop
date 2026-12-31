@@ -543,7 +543,10 @@ const en = {
   'usage.offlineOnly': 'Local only',
   'usage.shareHint':
     'Use only your PCs on a trusted LAN. Share daily totals for selected groups for up to 7 days. Set limits on each PC. Offline totals may exceed limits before sync. Pair again after quitting.',
-  'usage.privateCode': 'Select and copy this private code to your other PC. Collapsing hides it.',
+  'usage.privateCode': 'Private code. Do not share publicly. Collapsing discards the displayed code.',
+  'usage.copy': 'Copy invitation',
+  'usage.copied': 'Copied',
+  'usage.copyFailed': 'Copy failed. Try again',
   'usage.revoke': 'Revoke and clear peer totals',
   'usage.localIp': 'This PC’s LAN IPv4',
   'usage.scope': 'Share',

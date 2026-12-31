@@ -200,15 +200,11 @@ import { remainingSeconds, usageKey, usageRows } from '../core/usage-view';
               @if (invitation()) {
                 <label
                   >{{ t('usage.privateCode') }}
-                  <input
-                    readonly
-                    type="password"
-                    [value]="invitation()"
-                    #secret
-                    (focus)="secret.select()"
-                    autocomplete="off"
-                  />
+                  <input readonly type="password" [value]="invitation()" autocomplete="off" />
                 </label>
+                <button type="button" class="btn" (click)="copyInvitation()">
+                  {{ t(copyStatus()) }}
+                </button>
               }
               <button
                 type="button"
@@ -339,12 +335,24 @@ export class UsagePanelComponent implements OnInit, OnDestroy {
   code = '';
   readonly preview = signal<UsageScope | null>(null);
   readonly invitation = signal('');
+  readonly copyStatus = signal<MessageKey>('usage.copy');
+  async copyInvitation() {
+    const value = this.invitation();
+    if (!value) return;
+    try {
+      await navigator.clipboard.writeText(value);
+      if (this.invitation() === value) this.copyStatus.set('usage.copied');
+    } catch {
+      if (this.invitation() === value) this.copyStatus.set('usage.copyFailed');
+    }
+  }
   private pairRevision = 0;
   onPairToggle(event: Event): void {
     if (!(event.target as HTMLDetailsElement).open) this.forgetCode();
   }
   private forgetCode(): void {
     this.pairRevision++;
+    this.copyStatus.set('usage.copy');
     this.code = '';
     this.preview.set(null);
     this.invitation.set('');

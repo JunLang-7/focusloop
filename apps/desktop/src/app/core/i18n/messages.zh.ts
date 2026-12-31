@@ -485,7 +485,10 @@ export const zh: Record<MessageKey, string> = {
   'usage.offlineOnly': '仅本机',
   'usage.shareHint':
     '仅限自己的电脑和可信局域网。共享所选分组最近 7 天的每日总时长，各自设置限额。离线时按已知用量限制，重连后合计，可能超额。退出后需重新配对。',
-  'usage.privateCode': '选中并复制邀请码到另一台电脑。请勿外传，收起后隐藏。',
+  'usage.privateCode': '邀请码仅供自己的电脑使用，收起后不再显示。',
+  'usage.copy': '复制邀请码',
+  'usage.copied': '已复制',
+  'usage.copyFailed': '复制失败，请重试',
   'usage.revoke': '撤销共享并清除对方用量',
   'usage.localIp': '本机局域网 IPv4',
   'usage.scope': '共享范围',
