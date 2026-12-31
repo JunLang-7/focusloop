@@ -442,3 +442,16 @@ it('preserves both portions when the panel refreshes before the first midnight s
   expect(app.snapshot().usedMs['app:douyin.exe']).toBe(400);
   app.dispose();
 });
+
+it('requires a new site report after idle even if the previous tab is still fresh', () => {
+  const { app, tick } = fixture();
+  app.browser('chrome', 'douyin.com');
+  tick('chrome.exe', 500, 300);
+  tick('chrome.exe', 500, 0);
+  tick('chrome.exe', 500, 0);
+  expect(app.snapshot().usedMs).toEqual({ 'app:chrome.exe': 500, 'group:browsers': 500 });
+  app.browser('chrome', 'douyin.com');
+  tick('chrome.exe', 500, 0);
+  expect(app.snapshot().usedMs['group:douyin']).toBe(500);
+  app.dispose();
+});

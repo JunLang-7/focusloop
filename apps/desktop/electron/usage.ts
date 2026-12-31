@@ -237,6 +237,7 @@ export function createUsage(
           const name = exe.toLowerCase();
           if (idle >= 300) {
             status = 'idle';
+            tabs.clear();
             last = undefined;
             if (limitedApp(effective(), combined(), name)) limit();
             return;
