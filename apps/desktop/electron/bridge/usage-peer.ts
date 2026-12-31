@@ -1,0 +1,77 @@
+import { randomBytes } from 'node:crypto';
+import { WebSocket } from 'ws';
+import { createUsageChannel, FRAME_LIMIT } from '@focusloop/phone-link';
+import type { UsageController } from '../usage';
+
+/** Attach one open socket to a separately authorized pairing. Never reuse phone-preparation credentials. */
+export function attachUsagePeer(
+  socket: WebSocket,
+  peer: string,
+  secret: string,
+  usage: Pick<UsageController, 'receiveUsage' | 'outgoingUsage'>,
+) {
+  if (!peer || socket.readyState !== WebSocket.OPEN || !/^[0-9a-f]{64}$/.test(secret))
+    throw new Error('Missing usage pairing');
+  const channel = createUsageChannel(secret, randomBytes);
+  let phase: 'hello' | 'proof' | 'active' | 'closed' = 'hello';
+  const sent = new Map<string, number>();
+  const timeout = setTimeout(close, 8000);
+  let timer: ReturnType<typeof setInterval> | undefined;
+  function close() {
+    if (phase === 'closed') return;
+    phase = 'closed';
+    clearTimeout(timeout);
+    clearInterval(timer);
+    socket.terminate();
+  }
+  function flush() {
+    if (phase !== 'active') return;
+    try {
+      if (socket.readyState !== WebSocket.OPEN || socket.bufferedAmount > FRAME_LIMIT * 32)
+        return close();
+      const updates = usage.outgoingUsage(peer);
+      const keys = new Set<string>();
+      for (const update of updates) {
+        const key = update.day + update.group;
+        keys.add(key);
+        if (sent.get(key) === update.ms) continue;
+        socket.send(channel.encode(update));
+        sent.set(key, update.ms);
+      }
+      for (const key of sent.keys()) if (!keys.has(key)) sent.delete(key);
+    } catch {
+      close();
+    }
+  }
+  socket.on('error', close);
+  socket.on('close', close);
+  socket.on('message', (data, binary) => {
+    if (phase === 'closed') return;
+    try {
+      const text = data.toString();
+      if (binary || text.length > FRAME_LIMIT) return close();
+      if (phase === 'hello') {
+        if (!channel.greet(text)) return close();
+        phase = 'proof';
+        socket.send(channel.encode('ready'));
+        return;
+      }
+      const frame = channel.decode(text);
+      if (!frame) return close();
+      if (phase === 'proof') {
+        if (frame !== 'ready') return close();
+        clearTimeout(timeout);
+        phase = 'active';
+        timer = setInterval(flush, 2000);
+        flush();
+        return;
+      }
+      if (frame === 'ready') return close();
+      usage.receiveUsage(peer, frame);
+    } catch {
+      close();
+    }
+  });
+  socket.send(channel.hello);
+  return { close, flush };
+}

@@ -1,0 +1,42 @@
+import { randomBytes } from 'node:crypto';
+import { once } from 'node:events';
+import { WebSocket, WebSocketServer } from 'ws';
+import { it, vi, expect } from 'vitest';
+import { FRAME_LIMIT } from '@focusloop/phone-link';
+import { attachUsagePeer } from './usage-peer';
+
+it('proves pairing before exchanging counters and replays only current totals on reconnect', async () => {
+  const secret = randomBytes(32).toString('hex');
+  const server = new WebSocketServer({ host: '127.0.0.1', port: 0, maxPayload: FRAME_LIMIT });
+  await once(server, 'listening');
+  const addr = server.address();
+  if (!addr || typeof addr === 'string') throw new Error('No address');
+  const port = addr.port;
+  const row = { day: '2026-12-31', group: 'group:douyin' as const, ms: 8000 };
+  const a = { outgoingUsage: vi.fn(() => [{ ...row }]), receiveUsage: vi.fn(() => true) };
+  const b = { outgoingUsage: vi.fn(() => [{ ...row, ms: 5000 }]), receiveUsage: vi.fn(() => true) };
+  server.on('connection', (s) => attachUsagePeer(s, 'b', secret, a));
+  function connect(key: string) {
+    const socket = new WebSocket('ws://127.0.0.1:' + port, { maxPayload: FRAME_LIMIT });
+    socket.once('open', () => attachUsagePeer(socket, 'a', key, b));
+    return socket;
+  }
+  try {
+    await once(connect(randomBytes(32).toString('hex')), 'close');
+    expect(a.outgoingUsage).not.toHaveBeenCalled();
+    expect(b.outgoingUsage).not.toHaveBeenCalled();
+    const socket = connect(secret);
+    await vi.waitFor(() => expect(a.receiveUsage).toHaveBeenCalledWith('b', { ...row, ms: 5000 }));
+    await vi.waitFor(() => expect(b.receiveUsage).toHaveBeenCalledWith('a', row));
+    socket.close();
+    await once(socket, 'close');
+    row.ms = 33000;
+    const again = connect(secret);
+    await vi.waitFor(() => expect(b.receiveUsage).toHaveBeenLastCalledWith('a', row));
+    again.close();
+    await once(again, 'close');
+  } finally {
+    for (const socket of server.clients) socket.terminate();
+    server.close();
+  }
+});
