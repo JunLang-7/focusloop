@@ -123,6 +123,7 @@ export const IPC_CHANNELS = {
   getUsage: 'focusloop:usage:get',
   setUsage: 'focusloop:usage:set',
   clearUsage: 'focusloop:usage:clear',
+  usagePair: 'focusloop:usage:pair',
   extendUsage: 'focusloop:usage:extend',
   getModelSettings: 'focusloop:model:settings',
   getLlmSettings: 'focusloop:llm:settings',
@@ -543,6 +544,7 @@ export interface FocusLoopApi {
   getUsage(): Promise<UsageSnapshot>;
   setUsage(settings: UsageSettings): Promise<UsageSnapshot>;
   clearUsage(): Promise<UsageSnapshot>;
+  usagePair(request: UsagePairRequest): Promise<string>;
   extendUsage(key: string): Promise<UsageSnapshot>;
 
   /** Runtime identity and non-secret provider configuration. */
@@ -653,3 +655,10 @@ export interface FocusLoopApi {
    */
   onDispatch(listener: (response: DispatchEventResponse) => void): () => void;
 }
+
+export type UsageScope = 'douyin' | 'browsers' | 'both';
+export type UsagePairRequest =
+  | { action: 'invite'; host: string; scope: UsageScope }
+  | { action: 'join'; code: string; scope: UsageScope }
+  | { action: 'preview'; code: string }
+  | { action: 'revoke' };

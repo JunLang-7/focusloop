@@ -54,7 +54,8 @@ import {
   parseMemoryList,
   parsePreferenceDelete,
 } from './validate';
-import type { UsageController } from '../usage';
+import type { createUsage } from '../usage';
+import { parseUsagePair, runUsagePair } from './usage-pair';
 
 interface Handler<TPayload, TResult> {
   readonly channel: string;
@@ -74,7 +75,7 @@ export function createHandlers(
   router: EventRouter,
   preparation: PreparationController,
   presence: PresenceLogSource = { log: () => emptyPresenceLog() },
-  usage?: UsageController,
+  usage?: ReturnType<typeof createUsage>,
 ) {
   function requireUsage() {
     if (!usage) throw new Error('Usage controller unavailable');
@@ -393,6 +394,11 @@ export function createHandlers(
       handle: (settings) => requireUsage().configure(settings),
     }),
     defineHandler({
+      channel: IPC_CHANNELS.usagePair,
+      parse: parseUsagePair,
+      handle: (request) => runUsagePair(requireUsage(), request),
+    }),
+    defineHandler({
       channel: IPC_CHANNELS.extendUsage,
       parse: (channel: string, value: unknown) => {
         if (typeof value !== 'string') throw new Error('Invalid usage key');
@@ -658,7 +664,7 @@ export function registerIpcHandlers(
   router: EventRouter,
   preparation: PreparationController,
   presence?: PresenceLogSource,
-  usage?: UsageController,
+  usage?: ReturnType<typeof createUsage>,
 ): () => void {
   const handlers = createHandlers(service, router, preparation, presence, usage);
 
