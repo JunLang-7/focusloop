@@ -3,7 +3,7 @@ import { once } from 'node:events';
 import { WebSocket, WebSocketServer } from 'ws';
 import { it, vi, expect } from 'vitest';
 import { FRAME_LIMIT } from '@focusloop/phone-link';
-import { attachUsagePeer, maintainUsagePeer } from './usage-peer';
+import { attachUsagePeer, maintainUsagePeer, usagePeerLifecycle } from './usage-peer';
 
 it('proves pairing before exchanging counters and replays only current totals on reconnect', async () => {
   const secret = randomBytes(32).toString('hex');
@@ -56,5 +56,47 @@ it('proves pairing before exchanging counters and replays only current totals on
   } finally {
     for (const socket of server.clients) socket.terminate();
     server.close();
+  }
+});
+
+it('halts offline retries during sleep and never reconnects after revocation', () => {
+  vi.useFakeTimers();
+  try {
+    const authorizePeers = vi.fn();
+    const dial = vi.fn(() => {
+      throw new Error('offline');
+    });
+    const lifecycle = usagePeerLifecycle({
+      authorizePeers,
+      outgoingUsage: () => [],
+      receiveUsage: () => false,
+    });
+    const pair = {
+      groups: ['group:douyin'] as const,
+      secret: randomBytes(32).toString('hex'),
+      dial,
+    };
+    const approved = new Map([['desktop', pair]]);
+    lifecycle.configure(approved);
+    expect(dial).toHaveBeenCalledOnce();
+    lifecycle.suspend();
+    vi.advanceTimersByTime(60000);
+    expect(dial).toHaveBeenCalledOnce();
+    expect(authorizePeers).toHaveBeenCalledOnce();
+    lifecycle.resume();
+    lifecycle.resume();
+    expect(dial).toHaveBeenCalledTimes(2);
+    lifecycle.configure(new Map());
+    expect(authorizePeers).toHaveBeenLastCalledWith(new Map());
+    lifecycle.resume();
+    vi.advanceTimersByTime(60000);
+    expect(dial).toHaveBeenCalledTimes(2);
+    lifecycle.configure(approved);
+    lifecycle.shutdown();
+    lifecycle.resume();
+    expect(dial).toHaveBeenCalledTimes(3);
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    vi.useRealTimers();
   }
 });

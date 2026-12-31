@@ -135,3 +135,57 @@ export function maintainUsagePeer(
     else current?.terminate();
   };
 }
+
+/** Suspension keeps accepted totals for offline enforcement. Revocation forgets them. */
+export function usagePeerLifecycle(
+  usage: Pick<UsageController, 'authorizePeers' | 'receiveUsage' | 'outgoingUsage'>,
+) {
+  type Groups =
+    Parameters<UsageController['authorizePeers']>[0] extends ReadonlyMap<string, infer G>
+      ? G
+      : never;
+  type Pair = { secret: string; groups: Groups; dial: () => WebSocket };
+  let pairs = new Map<string, Pair>();
+  let suspended = false;
+  const stops: Array<() => void> = [];
+  function stop() {
+    for (const close of stops.splice(0)) close();
+  }
+  function start() {
+    if (suspended || stops.length) return;
+    for (const [id, pair] of pairs)
+      stops.push(maintainUsagePeer(pair.dial, id, pair.secret, usage));
+  }
+  return {
+    configure(approved: ReadonlyMap<string, Pair>) {
+      stop();
+      pairs.clear();
+      const next = new Map<string, Pair>();
+      try {
+        for (const [id, pair] of approved) {
+          if (!id.trim() || !pair.groups.length || !/^[0-9a-f]{64}$/.test(pair.secret))
+            throw new Error('Invalid usage pairing');
+          next.set(id, { ...pair, groups: [...pair.groups] });
+        }
+        usage.authorizePeers(new Map([...next].map(([id, pair]) => [id, pair.groups])));
+      } catch (error) {
+        usage.authorizePeers(new Map());
+        throw error;
+      }
+      pairs = next;
+      start();
+    },
+    suspend() {
+      suspended = true;
+      stop();
+    },
+    resume() {
+      suspended = false;
+      start();
+    },
+    shutdown() {
+      stop();
+      pairs.clear();
+    },
+  };
+}
