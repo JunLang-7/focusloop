@@ -1,5 +1,6 @@
 import type * as React from 'react';
 import { it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { startPreparation } from '@focusloop/shared-types';
 import App from './App';
 const m = vi.hoisted(() => ({
   slots: [] as any[],
@@ -20,9 +21,13 @@ vi.mock('react', async (importOriginal) => ({
     return [m.slots[k], (n: any) => (m.slots[k] = typeof n === 'function' ? n(m.slots[k]) : n)];
   },
   useRef: (v: any) => (m.slots[m.i++] ??= { current: v }),
-  useEffect: (fn: any) => {
+  useEffect: (fn: () => void | (() => void), deps: unknown[]) => {
     const k = m.i++;
-    if (!(k in m.slots)) m.slots[k] = fn();
+    const prev = m.slots[k];
+    if (!prev || deps.some((v, i) => !Object.is(v, prev.deps[i]))) {
+      prev?.cleanup?.();
+      m.slots[k] = { deps, cleanup: fn() };
+    }
   },
 }));
 vi.mock('react-native', () => ({
@@ -101,6 +106,22 @@ it('does not overwrite unread history', async () => {
   await open();
   expect(m.writes).not.toHaveBeenCalled();
 });
+it.each([undefined, '{', '{}', ''])(
+  '#326 retries without replacing unread history (%s)',
+  async (raw) => {
+    if (raw === undefined) m.read.mockRejectedValueOnce(new Error('busy'));
+    else m.read.mockResolvedValueOnce(raw);
+    const history = [{ openedAt: 1000, focusedAt: 31000 }];
+    m.read.mockResolvedValueOnce(JSON.stringify({ round: startPreparation(90000), history }));
+    const screen = await open();
+    expect(m.writes).not.toHaveBeenCalled();
+    expect(m.remind).not.toHaveBeenCalled();
+    screen.press('重新读取');
+    expect((await open()).text).toContain('00:30');
+    expect(m.writes).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(m.writes.mock.calls[0]![1]).history).toEqual(history);
+  },
+);
 it('shows actual focus duration after ending', async () => {
   await open();
   await vi.advanceTimersByTimeAsync(30000);

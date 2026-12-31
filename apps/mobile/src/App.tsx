@@ -19,7 +19,7 @@ import * as SecureStore from 'expo-secure-store';
 import * as Notifications from 'expo-notifications';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { parsePairing } from '@focusloop/phone-link';
-import { PREPARATION_MINUTES, preparationDue } from '@focusloop/shared-types';
+import { PREPARATION_MINUTES, preparationDue, readPreparation } from '@focusloop/shared-types';
 import { createCompanion } from './companion';
 import { connectPhone } from './connection';
 import { remind } from './notifications';
@@ -47,6 +47,30 @@ export default function App() {
       </SafeAreaView>
     </SafeAreaProvider>
   );
+}
+
+// A missing key is a clean install. Never initialize over a failed or incomplete read.
+function readable(raw: string | null | undefined): raw is string | null {
+  if (raw === null) return true;
+  if (!raw) return false;
+  try {
+    const value = JSON.parse(raw);
+    return (
+      !!readPreparation(value?.round) &&
+      Array.isArray(value.history) &&
+      value.history.every(
+        (r: { openedAt: number; focusedAt: number } | null) =>
+          r &&
+          Number.isSafeInteger(r.openedAt) &&
+          r.openedAt >= 0 &&
+          Number.isSafeInteger(r.focusedAt) &&
+          r.focusedAt >= r.openedAt &&
+          r.focusedAt < 8_639_999_999_000_000,
+      )
+    );
+  } catch {
+    return false;
+  }
 }
 
 function Timer() {
@@ -80,7 +104,7 @@ function Timer() {
       }),
     ]).then(([raw, key]) => {
       if (!active) return;
-      if (raw === undefined) {
+      if (!readable(raw)) {
         setReadFailed(true);
         return;
       }
