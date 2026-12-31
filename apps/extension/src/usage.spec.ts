@@ -101,6 +101,23 @@ it.each(['expiry', 'disconnect', 'disable'])(
     await tick();
     expect(JSON.parse(send.mock.lastCall?.[0]).host).toBe('');
     tab.windowId = 1;
+    for (const field of ['incognito', 'discarded', 'frozen']) {
+      policy(['douyin.com']);
+      Object.assign(tab, { [field]: true });
+      await tick();
+      expect(JSON.parse(send.mock.lastCall?.[0]).host).toBe('');
+      expect(update).toHaveBeenCalledTimes(1);
+      Object.assign(tab, { [field]: false });
+    }
+    for (const state of [{ incognito: true }, { state: 'minimized' }]) {
+      policy(['douyin.com']);
+      Object.assign(win, state);
+      const count = query.mock.calls.length;
+      await tick();
+      expect(query).toHaveBeenCalledTimes(count);
+      expect(JSON.parse(send.mock.lastCall?.[0]).host).toBe('');
+      Object.assign(win, { incognito: false, state: 'normal' });
+    }
     policy(['*']);
     await tick();
     expect(update).toHaveBeenCalledTimes(1);

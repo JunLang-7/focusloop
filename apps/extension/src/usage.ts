@@ -61,9 +61,10 @@ export function startUsage(): void {
     const win = await chrome.windows.getLastFocused();
     if (socket !== ws || sample !== sampleId) return;
     const domains = policy;
-    const [active] = win.focused
-      ? await chrome.tabs.query({ active: true, lastFocusedWindow: true })
-      : [];
+    const [active] =
+      win.focused && !win.incognito && win.state !== 'minimized'
+        ? await chrome.tabs.query({ active: true, lastFocusedWindow: true })
+        : [];
     if (
       socket !== ws ||
       sample !== sampleId ||
@@ -72,7 +73,13 @@ export function startUsage(): void {
     )
       return;
     const host =
-      active?.active && !active.pendingUrl && active.windowId === win.id && win.id !== undefined
+      active?.active &&
+      !active.incognito &&
+      !active.discarded &&
+      !active.frozen &&
+      !active.pendingUrl &&
+      active.windowId === win.id &&
+      win.id !== undefined
         ? hostname(active.url)
         : '';
     const browser = /Edg\//.test(navigator.userAgent) ? 'edge' : 'chrome';
