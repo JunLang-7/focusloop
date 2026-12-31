@@ -120,8 +120,11 @@ export function createUsage(
     while (history.size > 6) history.delete(history.keys().next().value!);
     extraMinutes = saved?.extraMinutes ?? {};
     usedMs = saved?.usedMs ?? {};
-    tabs.clear();
-    last = undefined;
+    // A panel or peer read can roll the date before the foreground callback.
+    if (last === undefined || t <= last || t - last > 2500) {
+      tabs.clear();
+      last = undefined;
+    }
   }
   function persist(extra = extraMinutes) {
     if (Object.keys(usedMs).length || history.size) deviceId ??= randomUUID();
@@ -198,8 +201,7 @@ export function createUsage(
             last !== undefined &&
             t > last &&
             t - last <= 2500 &&
-            day !== dayOf(t) &&
-            dayOf(last) === day &&
+            dayOf(last) !== dayOf(t) &&
             exe &&
             Number.isFinite(idle) &&
             idle >= 0 &&
@@ -212,7 +214,13 @@ export function createUsage(
               const browser =
                 name === 'chrome.exe' ? 'chrome' : name === 'msedge.exe' ? 'edge' : '';
               carriedHost = fresh(browser, t)?.host ?? '';
-              recordUsage(effective(), usedMs, name, carriedHost, midnight - last);
+              const previous = dayOf(last);
+              const totals = previous === day ? usedMs : (history.get(previous)?.usedMs ?? {});
+              recordUsage(effective(), totals, name, carriedHost, midnight - last);
+              if (previous !== day && !history.has(previous)) {
+                history.set(previous, { usedMs: totals, extraMinutes: {} });
+                while (history.size > 6) history.delete(history.keys().next().value!);
+              }
             }
           }
           resetDay(t);

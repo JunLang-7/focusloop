@@ -27,7 +27,17 @@ function fixture(warn = vi.fn()) {
     time += ms;
     sample(exe, idle, minimize, issue);
   };
-  return { tick, app, open, minimize, stop, map };
+  return {
+    advance: (ms: number) => {
+      time += ms;
+    },
+    tick,
+    app,
+    open,
+    minimize,
+    stop,
+    map,
+  };
 }
 
 it('restores the same local date across clock changes and restart, then erases every date', () => {
@@ -419,4 +429,16 @@ it('keeps a local extension after restart when the limit was reached entirely on
   tick('demo.exe', -86400000);
   expect(restarted.snapshot().extraMinutes?.[group]).toBe(5);
   restarted.dispose();
+});
+
+it('preserves both portions when the panel refreshes before the first midnight sample', () => {
+  const { app, tick, advance } = fixture();
+  tick('douyin.exe', 12 * 3600000 - 400);
+  advance(500);
+  expect(app.snapshot().usedMs).toEqual({});
+  tick('douyin.exe', 500);
+  expect(app.snapshot().usedMs['app:douyin.exe']).toBe(600);
+  advance(-1000);
+  expect(app.snapshot().usedMs['app:douyin.exe']).toBe(400);
+  app.dispose();
 });
