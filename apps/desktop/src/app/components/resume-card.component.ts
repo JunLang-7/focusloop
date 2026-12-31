@@ -1,3 +1,4 @@
+import { JourneyService } from '../core/journey.service';
 import { Component, computed, effect, inject, input, signal, viewChild } from '@angular/core';
 import type { ElementRef, OnDestroy } from '@angular/core';
 import type { ResumeCardView } from '@focusloop/shared-types';
@@ -226,7 +227,7 @@ import {
               data-testid="resume-continue"
               (click)="continue()"
             >
-              {{ t('resume.continue') }}
+              {{ t(inline() && journey.enabled() ? 'resume.focusAgain' : 'resume.continue') }}
             </button>
             <button
               type="button"
@@ -247,6 +248,7 @@ export class ResumeCardComponent implements OnDestroy {
   protected readonly i18n = inject(I18nService);
 
   /** In the focus notice slot this is non-modal: no overlay, focus theft or Tab trap. */
+  readonly journey = inject(JourneyService);
   readonly inline = input(false);
   protected readonly t = this.i18n.t;
   protected readonly card = this.state.resumeCard;

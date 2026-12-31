@@ -278,8 +278,17 @@ const NOTICE_GAP = 16;
             }
           } @else if (phase() === 'complete') {
             <section class="focus-task focus-task--complete" aria-labelledby="focus-complete-title">
-              <p class="eyebrow">{{ t('focus.completeEyebrow') }}</p>
-              <h2 id="focus-complete-title">{{ t('focus.completedTitle') }}</h2>
+              @if (journey.enabled()) {
+                <span class="eyebrow finish-mark" aria-hidden="true">✓</span>
+              } @else {
+                <p class="eyebrow">{{ t('focus.completeEyebrow') }}</p>
+              }
+              <h2 id="focus-complete-title">
+                {{ t(journey.enabled() ? 'focus.stepDone' : 'focus.completedTitle') }}
+              </h2>
+              @if (journey.enabled() && lastFinished()) {
+                <p class="finish-summary">{{ lastFinished() }}</p>
+              }
               @if (nextTask(); as upcoming) {
                 <p class="focus-task__next-label">{{ t('focus.nextTask') }}</p>
                 <p class="focus-task__next-title" data-testid="task-title">{{ upcoming.title }}</p>
@@ -742,6 +751,10 @@ export class FocusPage implements OnDestroy, OnInit {
 
   protected readonly t = this.i18n.t;
   protected readonly snapshot = this.state.snapshot;
+  protected readonly lastFinished = computed(() => {
+    const id = this.snapshot()?.session.completedTaskIds.at(-1);
+    return id ? this.findTask(id)?.title : undefined;
+  });
   protected readonly task = this.state.currentTask;
   protected readonly shrink = new ShrinkPreview(
     focusLoopApi(),

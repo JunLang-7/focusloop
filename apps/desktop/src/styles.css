@@ -3702,3 +3702,103 @@ fl-focus-notice {
     flex-direction: column;
   }
 }
+
+/* Journey recovery keeps the decision visible beside optional recall. */
+fl-focus.journey {
+  .focus-task--complete {
+    max-width: 660px;
+    margin-block: auto;
+    text-align: center;
+    overflow-wrap: anywhere;
+    background: linear-gradient(160deg, var(--accent-surface), var(--bg-elevated));
+    align-items: center;
+    box-shadow: var(--shadow-sm);
+  }
+  .focus-task--complete h2 {
+    margin-inline: auto;
+  }
+  .focus-workspace:has(.focus-notice) .focus-task__instructions {
+    margin-inline: 0;
+  }
+  .focus-workspace:has(.focus-notice) .focus-task__meta {
+    justify-content: flex-start;
+  }
+  .finish-mark {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    margin: 0 auto 12px;
+    background: var(--accent);
+    color: white;
+    border-radius: 50%;
+    font-size: 24px;
+  }
+  .finish-summary {
+    color: var(--text-muted);
+    margin: 8px 0 22px;
+  }
+  .focus-task--complete .focus-task__next-label {
+    border-top: 1px solid var(--border);
+    padding-top: 18px;
+    width: 100%;
+  }
+  .focus-task--complete .focus-task__action-row {
+    align-items: center;
+    margin-top: 20px;
+    width: 100%;
+  }
+  .focus-task--complete .btn--primary {
+    width: min(100%, 320px);
+    min-height: 46px;
+  }
+  .focus-notice {
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    box-shadow: none;
+    background: var(--bg-elevated);
+  }
+  .focus-notice .resume {
+    display: grid;
+    grid-template-columns: minmax(150px, 29%) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    gap: 18px;
+  }
+  .focus-notice .resume__actions {
+    grid-column: 1;
+    grid-row: 1;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    justify-content: center;
+    align-items: stretch;
+    margin: 0;
+    gap: 10px;
+  }
+  .focus-notice .resume__actions .btn {
+    min-height: 42px;
+    border-radius: 14px;
+  }
+  .focus-notice .resume__reading {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .focus-workspace:has(.focus-notice) .focus-task__copy {
+    text-align: left;
+    align-items: start;
+  }
+  .focus-workspace:has(.focus-notice) .focus-controls .btn {
+    background: transparent;
+    color: var(--accent-strong);
+    border-color: transparent;
+  }
+  @media (max-width: 760px), (max-height: 560px) {
+    .focus-notice .resume {
+      display: flex;
+      gap: 6px;
+    }
+    .focus-notice .resume__actions {
+      flex-direction: row;
+      flex-wrap: wrap;
+    }
+  }
+}

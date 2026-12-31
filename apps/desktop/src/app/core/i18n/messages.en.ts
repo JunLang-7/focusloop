@@ -362,6 +362,8 @@ const en = {
   'focus.continueNext': 'Continue with this step',
   'focus.readyHint': 'A small start is enough.',
   'focus.completeEyebrow': 'One step done',
+  'focus.stepDone': 'Step complete',
+  'resume.focusAgain': 'Continue focusing',
   'focus.completedTitle': 'Nice. Keep the thread.',
   'focus.showPlan': 'Show full plan',
   'focus.hidePlan': 'Hide the plan',

@@ -326,6 +326,8 @@ export const zh: Record<MessageKey, string> = {
   'focus.continueNext': '继续这一步',
   'focus.readyHint': '到点可以停。',
   'focus.completeEyebrow': '完成了一步',
+  'focus.stepDone': '这一步完成了',
+  'resume.focusAgain': '继续专注',
   'focus.completedTitle': '完成了，要继续吗？',
   'focus.showPlan': '查看计划',
   'focus.hidePlan': '收起计划',
