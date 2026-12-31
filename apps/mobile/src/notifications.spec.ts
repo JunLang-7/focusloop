@@ -2,7 +2,8 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import * as notifications from 'expo-notifications';
 import { remind } from './notifications';
 
-vi.mock('react-native', () => ({ Platform: { OS: 'android' } }));
+const platform = vi.hoisted(() => ({ OS: 'android' }));
+vi.mock('react-native', () => ({ Platform: platform }));
 vi.mock('expo-notifications', () => ({
   AndroidImportance: { HIGH: 4 },
   IosAuthorizationStatus: { PROVISIONAL: 3 },
@@ -16,6 +17,7 @@ vi.mock('expo-notifications', () => ({
   dismissNotificationAsync: vi.fn(),
 }));
 beforeEach(() => {
+  platform.OS = 'android';
   vi.clearAllMocks();
   vi.mocked(notifications.getPermissionsAsync).mockResolvedValue({
     status: 'undetermined',
@@ -56,4 +58,23 @@ it('cancels a later pending notification when joining an already overdue round',
   await remind(Date.now() - 10000);
   expect(notifications.cancelScheduledNotificationAsync).toHaveBeenCalledOnce();
   expect(notifications.scheduleNotificationAsync).not.toHaveBeenCalled();
+});
+
+it('accepts provisional iOS authorization and clears the reminder on start', async () => {
+  platform.OS = 'ios';
+  vi.mocked(notifications.getPermissionsAsync).mockResolvedValue({
+    granted: false,
+    status: 'granted',
+    ios: { status: notifications.IosAuthorizationStatus.PROVISIONAL },
+  } as notifications.NotificationPermissionsStatus);
+  const due = Date.now() + 60000;
+  expect(await remind(due)).toBe(true);
+  expect(notifications.setNotificationChannelAsync).not.toHaveBeenCalled();
+  expect(notifications.requestPermissionsAsync).not.toHaveBeenCalled();
+  expect(notifications.scheduleNotificationAsync).toHaveBeenCalledWith(
+    expect.objectContaining({ trigger: expect.objectContaining({ date: new Date(due) }) }),
+  );
+  await remind(null);
+  expect(notifications.cancelScheduledNotificationAsync).toHaveBeenCalledWith('focusloop-prepare');
+  expect(notifications.dismissNotificationAsync).toHaveBeenCalledWith('focusloop-prepare');
 });
