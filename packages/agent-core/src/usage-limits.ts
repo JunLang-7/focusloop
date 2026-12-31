@@ -100,6 +100,13 @@ export function reached(settings: UsageSettings, usedMs: Totals, key: string): b
   );
 }
 
+export function crossedUsageWarning(minutes: number, previous: number, total: number): boolean {
+  if (minutes < 1 || minutes > 1440) return false;
+  const budget = minutes * 60000;
+  const threshold = budget - Math.min(60000, budget / 2);
+  return total < budget && total >= threshold && previous < threshold;
+}
+
 /** One alert per crossing, including when several nested budgets cross together. */
 export function recordUsage(
   settings: UsageSettings,
@@ -115,11 +122,9 @@ export function recordUsage(
   for (const [key, value] of Object.entries(delta)) usedMs[key] = (usedMs[key] ?? 0) + value;
   return Object.entries(settings.limits).some(([key, minutes]) => {
     const added = totalFor(delta, key);
-    if (!added || minutes < 1 || minutes > 1440) return false;
-    const budget = minutes * 60000;
-    const threshold = budget - Math.min(60000, budget / 2);
+    if (!added) return false;
     const total = totalFor(usedMs, key) + (remote?.[key] ?? 0);
-    return total < budget && total >= threshold && total - added < threshold;
+    return crossedUsageWarning(minutes, total - added, total);
   });
 }
 

@@ -2,6 +2,7 @@ import { listenForUsagePeer } from './bridge/usage-link';
 import { usagePeerLifecycle } from './bridge/usage-peer';
 import { randomUUID } from 'node:crypto';
 import {
+  crossedUsageWarning,
   openUsageLedger,
   clearPeerUsage,
   pendingUsage,
@@ -145,6 +146,13 @@ export function createUsage(
     const tab = tabs.get(browser);
     return tab && t >= tab.at && t - tab.at < 3500 ? tab : undefined;
   }
+  function notifyWarning() {
+    try {
+      warn?.();
+    } catch {
+      /* Notification failures must not disable enforcement. */
+    }
+  }
   function begin() {
     if (pauses.size || !settings.enabled) return;
     if (!supported) {
@@ -194,13 +202,7 @@ export function createUsage(
               peers?.combined(day, {}),
             );
             persist();
-            if (nearing) {
-              try {
-                warn?.();
-              } catch {
-                /* Notification failures must not disable enforcement. */
-              }
-            }
+            if (nearing) notifyWarning();
           }
           if (limitedApp(policy, combined(), name)) limit();
         } catch {
@@ -285,7 +287,18 @@ export function createUsage(
     receiveUsage(peer, update) {
       if (pauses.size || !settings.enabled || !peers || !grants.has(peer)) return false;
       resetDay(now());
-      return peers.receive(peer, update);
+      const before = peers.combined(day, {});
+      if (!peers.receive(peer, update)) return false;
+      const after = peers.combined(day, {});
+      const { limits } = effective();
+      if (
+        Object.entries(after).some(([key, ms]) => {
+          const local = usedMs[key] ?? 0;
+          return crossedUsageWarning(limits[key] ?? 0, local + (before[key] ?? 0), local + ms);
+        })
+      )
+        notifyWarning();
+      return true;
     },
     outgoingUsage(peer) {
       const allowed = grants.get(peer);

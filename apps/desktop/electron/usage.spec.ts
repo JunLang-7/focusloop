@@ -330,3 +330,27 @@ it('enforces a shared minute across two isolated controllers over loopback and s
     b.app.dispose();
   }
 });
+
+it('warns when a remote increment crosses the shared threshold, without replaying on duplicates', () => {
+  const warn = vi.fn();
+  const { app, tick } = fixture(warn);
+  const group = 'group:douyin';
+  app.authorizePeers(new Map([['peer', [group]]]));
+  tick('douyin.exe');
+  tick('douyin.exe');
+  const row = { day: app.snapshot().day, group, ms: 29000 };
+  expect(app.receiveUsage('peer', row)).toBe(true);
+  expect(warn).toHaveBeenCalledOnce();
+  expect(app.receiveUsage('peer', row)).toBe(false);
+  app.receiveUsage('peer', { ...row, ms: 59000 });
+  expect(warn).toHaveBeenCalledOnce();
+  app.extend(group);
+  warn.mockImplementation(() => {
+    throw new Error('notification unavailable');
+  });
+  expect(app.receiveUsage('peer', { ...row, ms: 299000 })).toBe(true);
+  expect(warn).toHaveBeenCalledTimes(2);
+  expect(app.receiveUsage('peer', { ...row, ms: 359000 })).toBe(true);
+  expect(app.browser('chrome', '')).toContain('douyin.com');
+  app.dispose();
+});
