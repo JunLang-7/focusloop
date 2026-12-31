@@ -241,3 +241,40 @@ it('keeps sampling paused after wake until unlocked and discards late samples an
   expect(app.snapshot().usedMs['app:chrome.exe']).toBe(1000);
   app.dispose();
 });
+
+it('gates authorized peer retries on both lock and sleep, then forgets links on clear', () => {
+  vi.useFakeTimers();
+  try {
+    const { app, tick } = fixture();
+    const dial = vi.fn(() => {
+      throw new Error('simulated offline');
+    });
+    app.configureLinks(
+      new Map([['peer', { secret: 'a'.repeat(64), groups: ['group:douyin'], dial }]]),
+    );
+    tick('douyin.exe');
+    tick('douyin.exe');
+    const row = { day: app.snapshot().day, group: 'group:douyin', ms: 5000 };
+    expect(dial).toHaveBeenCalledOnce();
+    app.setPaused('sleep', true);
+    app.setPaused('lock', true);
+    app.setPaused('sleep', false);
+    vi.advanceTimersByTime(60000);
+    expect(dial).toHaveBeenCalledOnce();
+    expect(app.outgoingUsage('peer')).toEqual([]);
+    expect(app.receiveUsage('peer', row)).toBe(false);
+    app.setPaused('lock', false);
+    expect(dial).toHaveBeenCalledTimes(2);
+    expect(app.outgoingUsage('peer')).toHaveLength(1);
+    expect(app.receiveUsage('peer', row)).toBe(true);
+    app.clear();
+    app.setPaused('lock', true);
+    app.setPaused('lock', false);
+    vi.advanceTimersByTime(60000);
+    expect(dial).toHaveBeenCalledTimes(2);
+    expect(app.receiveUsage('peer', row)).toBe(false);
+    app.dispose();
+  } finally {
+    vi.useRealTimers();
+  }
+});

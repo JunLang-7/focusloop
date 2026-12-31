@@ -1,3 +1,4 @@
+import { usagePeerLifecycle } from './bridge/usage-peer';
 import { randomUUID } from 'node:crypto';
 import {
   openUsageLedger,
@@ -51,7 +52,7 @@ export function createUsage(
   now = Date.now,
   supported = process.platform === 'win32',
   warn?: () => void,
-): UsageController & { setPaused(reason: 'sleep' | 'lock', paused: boolean): void } {
+) {
   let settings = off();
   let day = dayOf(now());
   let usedMs: Record<string, number> = {};
@@ -253,7 +254,9 @@ export function createUsage(
       connectedBrowsers: [...tabs.keys()].filter((b) => fresh(b, t)),
     };
   }
-  return {
+  const controller: UsageController & {
+    setPaused(reason: 'sleep' | 'lock', paused: boolean): void;
+  } = {
     authorizePeers(allowed) {
       disconnect();
       if (!allowed.size) {
@@ -270,13 +273,13 @@ export function createUsage(
       grants = next;
     },
     receiveUsage(peer, update) {
-      if (!settings.enabled || !peers || !grants.has(peer)) return false;
+      if (pauses.size || !settings.enabled || !peers || !grants.has(peer)) return false;
       resetDay(now());
       return peers.receive(peer, update);
     },
     outgoingUsage(peer) {
       const allowed = grants.get(peer);
-      if (!settings.enabled || !allowed || !peers || peer === deviceId) return [];
+      if (pauses.size || !settings.enabled || !allowed || !peers || peer === deviceId) return [];
       const t = now();
       resetDay(t);
       const days = new Map([...history].map(([key, value]) => [key, value.usedMs]));
@@ -287,10 +290,14 @@ export function createUsage(
     snapshot,
     setPaused(reason, paused) {
       if (paused) {
-        if (!pauses.size) disable();
+        if (!pauses.size) {
+          links.suspend();
+          disable();
+        }
         pauses.add(reason);
       } else if (pauses.delete(reason) && !pauses.size) {
         begin();
+        links.resume();
       }
     },
     configure(next) {
@@ -307,7 +314,10 @@ export function createUsage(
       store.setMeta(PREF, JSON.stringify(next));
       const changed = next.enabled !== settings.enabled;
       settings = structuredClone(next);
-      if (!settings.enabled) disconnect();
+      if (!settings.enabled) {
+        links.shutdown();
+        disconnect();
+      }
       if (changed || (next.enabled && status === 'unavailable')) {
         disable();
         begin();
@@ -333,6 +343,7 @@ export function createUsage(
       return snapshot();
     },
     clear() {
+      links.shutdown();
       clearPeerUsage(store);
       store.setMeta(TOTALS, 'null');
       forget();
@@ -347,14 +358,18 @@ export function createUsage(
       return blockedSites(effective(), combined(), browser);
     },
     reset() {
+      links.shutdown();
       forget();
       disable();
       settings = off();
       usedMs = {};
     },
     dispose() {
+      links.shutdown();
       disconnect();
       disable();
     },
   };
+  const links = usagePeerLifecycle(controller);
+  return { ...controller, configureLinks: links.configure };
 }
