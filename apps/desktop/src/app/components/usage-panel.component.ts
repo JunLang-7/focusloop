@@ -1,6 +1,11 @@
 import { Component, computed, inject, signal, type OnDestroy, type OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import type { UsageSettings, UsageSnapshot } from '@focusloop/shared-types';
+import type {
+  UsageSettings,
+  UsageSnapshot,
+  UsageScope,
+  UsagePairRequest,
+} from '@focusloop/shared-types';
 import { focusLoopApi } from '../core/app-state.service';
 import { I18nService, type MessageKey } from '../core/i18n/i18n.service';
 import { remainingSeconds, usageKey, usageRows } from '../core/usage-view';
@@ -184,6 +189,99 @@ import { remainingSeconds, usageKey, usageRows } from '../core/usage-view';
             </div>
           }
         }
+        @if (data()?.settings?.enabled) {
+          <details class="small" data-testid="usage-pair" (toggle)="onPairToggle($event)">
+            <summary>
+              {{ t('usage.share') }} ·
+              {{ t(data()?.sharing ? 'usage.authorized' : 'usage.offlineOnly') }}
+            </summary>
+            <p>{{ t('usage.shareHint') }}</p>
+            @if (data()?.sharing || invitation()) {
+              @if (invitation()) {
+                <label
+                  >{{ t('usage.privateCode') }}
+                  <input
+                    readonly
+                    type="password"
+                    [value]="invitation()"
+                    #secret
+                    (focus)="secret.select()"
+                    autocomplete="off"
+                  />
+                </label>
+              }
+              <button
+                type="button"
+                class="btn"
+                [disabled]="busy()"
+                (click)="pair({ action: 'revoke' })"
+              >
+                {{ t('usage.revoke') }}
+              </button>
+            } @else {
+              <div class="line">
+                <label
+                  >{{ t('usage.localIp')
+                  }}<input [(ngModel)]="host" placeholder="192.168.1.10" [disabled]="busy()"
+                /></label>
+                <label
+                  >{{ t('usage.scope')
+                  }}<select [(ngModel)]="scope" [disabled]="busy()">
+                    <option value="douyin">{{ t('usage.douyin') }}</option>
+                    <option value="browsers">{{ t('usage.browsers') }}</option>
+                    <option value="both">{{ t('usage.both') }}</option>
+                  </select></label
+                >
+                <button
+                  type="button"
+                  class="btn"
+                  [disabled]="busy() || !host.trim()"
+                  (click)="pair({ action: 'invite', host: host.trim(), scope })"
+                >
+                  {{ t('usage.invite') }}
+                </button>
+              </div>
+              <div class="line">
+                <label
+                  >{{ t('usage.enterCode')
+                  }}<input
+                    type="password"
+                    autocomplete="off"
+                    [disabled]="busy()"
+                    [ngModel]="code"
+                    (ngModelChange)="code = $event; preview.set(null)"
+                /></label>
+                <button
+                  type="button"
+                  class="btn"
+                  [disabled]="busy() || !code.trim()"
+                  (click)="pair({ action: 'preview', code: code.trim() })"
+                >
+                  {{ t('usage.inspect') }}
+                </button>
+              </div>
+              @if (preview(); as selected) {
+                <button
+                  type="button"
+                  class="btn btn--primary"
+                  [disabled]="busy()"
+                  (click)="pair({ action: 'join', code: code.trim(), scope: selected })"
+                >
+                  {{ t('usage.join') }} ·
+                  {{
+                    t(
+                      selected === 'both'
+                        ? 'usage.both'
+                        : selected === 'douyin'
+                          ? 'usage.douyin'
+                          : 'usage.browsers'
+                    )
+                  }}
+                </button>
+              }
+            }
+          </details>
+        }
         <details class="small muted">
           <summary>{{ t('usage.details') }}</summary>
           <p>{{ t('usage.hint') }} {{ t('usage.overlap') }}</p>
@@ -236,6 +334,48 @@ export class UsagePanelComponent implements OnInit, OnDestroy {
   kind = 'group:douyin';
   name = '';
   minutes = 30;
+  host = '';
+  scope: UsageScope = 'douyin';
+  code = '';
+  readonly preview = signal<UsageScope | null>(null);
+  readonly invitation = signal('');
+  private pairRevision = 0;
+  onPairToggle(event: Event): void {
+    if (!(event.target as HTMLDetailsElement).open) this.forgetCode();
+  }
+  private forgetCode(): void {
+    this.pairRevision++;
+    this.code = '';
+    this.preview.set(null);
+    this.invitation.set('');
+  }
+  async pair(request: UsagePairRequest): Promise<void> {
+    if (this.busy()) return;
+    this.busy.set(true);
+    this.error.set(null);
+    this.revision++;
+    const epoch = this.pairRevision;
+    try {
+      const result = await focusLoopApi().usagePair(request);
+      if (epoch === this.pairRevision) {
+        this.forgetCode();
+        if (request.action === 'invite') this.invitation.set(result);
+        if (
+          request.action === 'preview' &&
+          (result === 'douyin' || result === 'browsers' || result === 'both')
+        ) {
+          this.preview.set(result);
+          this.code = request.code;
+        }
+      }
+    } catch {
+      this.forgetCode();
+      this.error.set('usage.pairFailed');
+    } finally {
+      this.busy.set(false);
+      await this.refresh();
+    }
+  }
   private timer?: number;
   private revision = 0;
   private reading = false;
@@ -246,6 +386,7 @@ export class UsagePanelComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.forgetCode();
     window.clearInterval(this.timer);
     this.revision++;
   }
@@ -303,6 +444,7 @@ export class UsagePanelComponent implements OnInit, OnDestroy {
 
   protected async write(settings?: UsageSettings, extension?: string): Promise<void> {
     if (this.busy()) return;
+    if (!settings?.enabled && !extension) this.forgetCode();
     this.busy.set(true);
     this.error.set(null);
     this.revision++;

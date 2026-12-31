@@ -12,5 +12,6 @@ export interface UsageSnapshot {
   usedMs: Record<string, number>;
   extraMinutes?: Record<string, number>;
   status: string;
+  sharing?: boolean;
   connectedBrowsers: string[];
 }

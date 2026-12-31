@@ -252,6 +252,7 @@ export function createUsage(
       usedMs: { ...combined() },
       extraMinutes: { ...extraMinutes },
       status,
+      sharing: grants.size > 0,
       connectedBrowsers: [...tabs.keys()].filter((b) => fresh(b, t)),
     };
   }

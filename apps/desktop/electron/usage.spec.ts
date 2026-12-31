@@ -294,6 +294,7 @@ it('enforces a shared minute across two isolated controllers over loopback and s
       b.app.browser('chrome', 'www.douyin.com');
       b.tick('chrome.exe');
     }
+    expect(a.app.snapshot().sharing).toBe(false);
     const port = await a.app.hostUsage(host, 'b', secret, [group]);
     b.app.configureLinks(
       new Map([['a', { secret, groups: [group], dial: () => dialUsagePeer(host, port) }]]),
@@ -302,6 +303,9 @@ it('enforces a shared minute across two isolated controllers over loopback and s
       expect(a.app.snapshot().usedMs[group]).toBe(60000);
       expect(b.app.browser('chrome', '')).toContain('douyin.com');
     });
+    expect(a.app.snapshot().sharing).toBe(true);
+    expect(b.app.snapshot().sharing).toBe(true);
+    expect(JSON.stringify(a.app.snapshot())).not.toContain(secret);
     a.tick('douyin.exe');
     expect(a.minimize).toHaveBeenCalledOnce();
     a.app.setPaused('lock', true);
@@ -312,6 +316,8 @@ it('enforces a shared minute across two isolated controllers over loopback and s
     expect(a.app.isHostingUsage()).toBe(false);
     expect(a.app.snapshot().usedMs[group]).toBeLessThan(60000);
     b.app.configureLinks(new Map());
+    expect(a.app.snapshot().sharing).toBe(false);
+    expect(b.app.snapshot().sharing).toBe(false);
     expect(b.app.browser('chrome', '')).toEqual([]);
   } finally {
     a.app.dispose();
