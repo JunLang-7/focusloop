@@ -55,15 +55,26 @@ export function startUsage(): void {
     return writes;
   }
 
+  let sampleId = 0;
   async function tick(ws: WebSocket, token: string) {
+    const sample = ++sampleId;
     const win = await chrome.windows.getLastFocused();
-    if (socket !== ws) return;
+    if (socket !== ws || sample !== sampleId) return;
     const domains = policy;
     const [active] = win.focused
       ? await chrome.tabs.query({ active: true, lastFocusedWindow: true })
       : [];
-    if (socket !== ws || ws.readyState !== WebSocket.OPEN) return;
-    const host = active?.windowId === win.id ? hostname(active?.url) : '';
+    if (
+      socket !== ws ||
+      sample !== sampleId ||
+      ws.readyState !== WebSocket.OPEN ||
+      Date.now() >= deadline
+    )
+      return;
+    const host =
+      active?.active && !active.pendingUrl && active.windowId === win.id && win.id !== undefined
+        ? hostname(active.url)
+        : '';
     const browser = /Edg\//.test(navigator.userAgent) ? 'edge' : 'chrome';
     ws.send(JSON.stringify({ token, type: 'USAGE', browser, host }));
     if (
