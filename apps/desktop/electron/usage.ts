@@ -153,8 +153,30 @@ export function createUsage(
       /* Notification failures must not disable enforcement. */
     }
   }
+  // Browser and peer callbacks can arrive before the next foreground sample after reset.
+  function hasConsent() {
+    if (!settings.enabled) return false;
+    let erased = false;
+    try {
+      const raw = store.getMeta(PREF);
+      erased = raw === null;
+      if (raw && JSON.parse(raw)?.enabled === true) return true;
+    } catch {
+      // Do not transmit or enforce when consent cannot be verified.
+    }
+    stopSharing();
+    disable();
+    settings = { ...settings, enabled: false };
+    if (erased) {
+      settings = off();
+      forget();
+    } else {
+      disconnect();
+    }
+    return false;
+  }
   function begin() {
-    if (pauses.size || !settings.enabled) return;
+    if (pauses.size || !hasConsent()) return;
     if (!supported) {
       status = 'unsupported';
       return;
@@ -165,13 +187,7 @@ export function createUsage(
       (exe, idle, limit, issue) => {
         if (epoch !== generation) return;
         try {
-          // A full data reset removes consent even while the app stays open.
-          if (!store.getMeta(PREF)) {
-            disable();
-            settings = off();
-            forget();
-            return;
-          }
+          if (!hasConsent()) return;
           const t = now();
           resetDay(t);
           const dt = last === undefined ? 0 : t - last;
@@ -246,7 +262,6 @@ export function createUsage(
   } catch {
     settings = off();
   }
-  begin();
   function snapshot(): UsageSnapshot {
     const t = now();
     resetDay(t);
@@ -275,7 +290,7 @@ export function createUsage(
         clearPeerUsage(store);
         return;
       }
-      if (!supported || !settings.enabled) throw new Error('Enable local usage first');
+      if (!supported || !hasConsent()) throw new Error('Enable local usage first');
       const t = now();
       resetDay(t);
       deviceId ??= randomUUID();
@@ -285,7 +300,7 @@ export function createUsage(
       grants = next;
     },
     receiveUsage(peer, update) {
-      if (pauses.size || !settings.enabled || !peers || !grants.has(peer)) return false;
+      if (pauses.size || !hasConsent() || !peers || !grants.has(peer)) return false;
       resetDay(now());
       const before = peers.combined(day, {});
       if (!peers.receive(peer, update)) return false;
@@ -302,7 +317,7 @@ export function createUsage(
     },
     outgoingUsage(peer) {
       const allowed = grants.get(peer);
-      if (pauses.size || !settings.enabled || !allowed || !peers || peer === deviceId) return [];
+      if (pauses.size || !hasConsent() || !allowed || !peers || peer === deviceId) return [];
       const t = now();
       resetDay(t);
       const days = new Map([...history].map(([key, value]) => [key, value.usedMs]));
@@ -380,7 +395,7 @@ export function createUsage(
       return snapshot();
     },
     browser(browser, host) {
-      if (pauses.size || !settings.enabled || !supported || !['chrome', 'edge'].includes(browser))
+      if (pauses.size || !hasConsent() || !supported || !['chrome', 'edge'].includes(browser))
         return [];
       const t = now();
       resetDay(t);
@@ -434,6 +449,7 @@ export function createUsage(
       throw error;
     }
   }
+  begin();
   return {
     ...controller,
     configureLinks(approved: Parameters<typeof links.configure>[0]) {

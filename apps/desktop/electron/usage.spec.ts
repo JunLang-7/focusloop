@@ -354,3 +354,33 @@ it('warns when a remote increment crosses the shared threshold, without replayin
   expect(app.browser('chrome', '')).toContain('douyin.com');
   app.dispose();
 });
+
+it('stops peer retries and refuses browser and peer traffic immediately after external data reset', () => {
+  vi.useFakeTimers();
+  try {
+    const { app, map, tick, stop } = fixture();
+    const dial = vi.fn(() => {
+      throw new Error('offline');
+    });
+    app.configureLinks(
+      new Map([['peer', { secret: 'c'.repeat(64), groups: ['group:douyin'], dial }]]),
+    );
+    tick('douyin.exe');
+    tick('douyin.exe');
+    const row = { day: app.snapshot().day, group: 'group:douyin', ms: 60000 };
+    app.receiveUsage('peer', row);
+    expect(app.browser('chrome', '')).toContain('douyin.com');
+    map.clear();
+    expect(app.browser('chrome', '')).toEqual([]);
+    expect(app.outgoingUsage('peer')).toEqual([]);
+    expect(app.receiveUsage('peer', row)).toBe(false);
+    vi.advanceTimersByTime(60000);
+    expect(dial).toHaveBeenCalledOnce();
+    expect(stop).toHaveBeenCalledOnce();
+    expect(app.snapshot().sharing).toBe(false);
+    expect(map.size).toBe(0);
+    app.dispose();
+  } finally {
+    vi.useRealTimers();
+  }
+});
