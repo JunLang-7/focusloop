@@ -4,7 +4,7 @@ import { FRAME_LIMIT, privateAddress } from '@focusloop/phone-link';
 import { attachUsagePeer } from './usage-peer';
 import type { UsageController } from '../usage';
 
-type Counters = Pick<UsageController, 'receiveUsage' | 'outgoingUsage'>;
+type Counters = Pick<UsageController, 'receiveUsage' | 'outgoingUsage' | 'peerOnline'>;
 const path = '/usage/v1';
 
 function checkHost(host: string) {

@@ -539,11 +539,13 @@ const en = {
   'more.eyebrow': 'More data',
   'more.title': 'More data',
   'usage.share': 'Share usage between two PCs',
-  'usage.authorized': 'Authorized · connection unverified',
+  'usage.linked': 'Connected',
+  'usage.authorized': 'Authorized · waiting for connection',
   'usage.offlineOnly': 'Local only',
   'usage.shareHint':
     'Use only your PCs on a trusted LAN. Share daily totals for selected groups for up to 7 days. Set limits on each PC. Offline totals may exceed limits before sync. Pair again after quitting.',
-  'usage.privateCode': 'Private code. Do not share publicly. Collapsing discards the displayed code.',
+  'usage.privateCode':
+    'Private code. Do not share publicly. Collapsing discards the displayed code.',
   'usage.copy': 'Copy invitation',
   'usage.copied': 'Copied',
   'usage.copyFailed': 'Copy failed. Try again',

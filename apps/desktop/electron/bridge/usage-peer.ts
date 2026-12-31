@@ -8,17 +8,23 @@ export function attachUsagePeer(
   socket: WebSocket,
   peer: string,
   secret: string,
-  usage: Pick<UsageController, 'receiveUsage' | 'outgoingUsage'>,
+  usage: Pick<UsageController, 'receiveUsage' | 'outgoingUsage' | 'peerOnline'>,
 ) {
   if (!peer || socket.readyState !== WebSocket.OPEN || !/^[0-9a-f]{64}$/.test(secret))
     throw new Error('Missing usage pairing');
   const channel = createUsageChannel(secret, randomBytes);
   let phase: 'hello' | 'proof' | 'active' | 'closed' = 'hello';
+  const session = Symbol();
+  let lastPong = Date.now();
+  socket.on('pong', () => {
+    lastPong = Date.now();
+  });
   const sent = new Map<string, number>();
   const timeout = setTimeout(close, 8000);
   let timer: ReturnType<typeof setInterval> | undefined;
   function close() {
     if (phase === 'closed') return;
+    if (phase === 'active') usage.peerOnline?.(session, false);
     phase = 'closed';
     clearTimeout(timeout);
     clearInterval(timer);
@@ -62,7 +68,13 @@ export function attachUsagePeer(
         if (frame !== 'ready') return close();
         clearTimeout(timeout);
         phase = 'active';
-        timer = setInterval(flush, 2000);
+        usage.peerOnline?.(session, true);
+        lastPong = Date.now();
+        timer = setInterval(() => {
+          if (Date.now() - lastPong > 15000) return close();
+          if (socket.readyState === WebSocket.OPEN && Date.now() - lastPong >= 5000) socket.ping();
+          flush();
+        }, 2000);
         flush();
         return;
       }
@@ -81,7 +93,7 @@ export function maintainUsagePeer(
   dial: () => WebSocket,
   peer: string,
   secret: string,
-  usage: Pick<UsageController, 'receiveUsage' | 'outgoingUsage'>,
+  usage: Pick<UsageController, 'receiveUsage' | 'outgoingUsage' | 'peerOnline'>,
 ) {
   let stopped = false;
   let delay = 1000;
@@ -115,6 +127,7 @@ export function maintainUsagePeer(
       if (stopped) return socket.terminate();
       try {
         session = attachUsagePeer(socket, peer, secret, {
+          peerOnline: (session, online) => usage.peerOnline?.(session, online),
           receiveUsage: (id, update) => usage.receiveUsage(id, update),
           outgoingUsage: (id) => {
             delay = 1000;
@@ -138,7 +151,7 @@ export function maintainUsagePeer(
 
 /** Suspension keeps accepted totals for offline enforcement. Revocation forgets them. */
 export function usagePeerLifecycle(
-  usage: Pick<UsageController, 'authorizePeers' | 'receiveUsage' | 'outgoingUsage'>,
+  usage: Pick<UsageController, 'authorizePeers' | 'receiveUsage' | 'outgoingUsage' | 'peerOnline'>,
 ) {
   type Groups =
     Parameters<UsageController['authorizePeers']>[0] extends ReadonlyMap<string, infer G>

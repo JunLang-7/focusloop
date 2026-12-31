@@ -481,7 +481,8 @@ export const zh: Record<MessageKey, string> = {
   'more.eyebrow': '更多数据',
   'more.title': '更多数据',
   'usage.share': '两台电脑共享用量',
-  'usage.authorized': '已授权，连接状态未确认',
+  'usage.linked': '已连接',
+  'usage.authorized': '已授权，等待连接',
   'usage.offlineOnly': '仅本机',
   'usage.shareHint':
     '仅限自己的电脑和可信局域网。共享所选分组最近 7 天的每日总时长，各自设置限额。离线时按已知用量限制，重连后合计，可能超额。退出后需重新配对。',

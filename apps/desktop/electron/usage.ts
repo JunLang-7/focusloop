@@ -13,6 +13,7 @@ import type { UsageSettings, UsageSnapshot } from '@focusloop/shared-types';
 import { watchForeground } from './windows-usage';
 
 export interface UsageController {
+  peerOnline?(session: symbol, online: boolean): void;
   authorizePeers(grants: ReadonlyMap<string, readonly SharedGroup[]>): void;
   receiveUsage(peer: string, update: unknown): boolean;
   outgoingUsage(peer: string): GroupUpdate[];
@@ -61,6 +62,7 @@ export function createUsage(
   let deviceId: string | undefined;
   const history = new Map<string, DailyUsage>();
   let peers: ReturnType<typeof openUsageLedger> | undefined;
+  const onlineSessions = new Set<symbol>();
   let grants = new Map<string, readonly SharedGroup[]>();
   function dates(t: number) {
     const d = new Date(t);
@@ -76,6 +78,7 @@ export function createUsage(
   }
   function disconnect() {
     peers = undefined;
+    onlineSessions.clear();
     grants.clear();
   }
   function forget() {
@@ -253,12 +256,17 @@ export function createUsage(
       extraMinutes: { ...extraMinutes },
       status,
       sharing: grants.size > 0,
+      peerConnected: grants.size > 0 && !pauses.size && onlineSessions.size > 0,
       connectedBrowsers: [...tabs.keys()].filter((b) => fresh(b, t)),
     };
   }
   const controller: UsageController & {
     setPaused(reason: 'sleep' | 'lock', paused: boolean): void;
   } = {
+    peerOnline(session, online) {
+      if (online && !pauses.size && grants.size) onlineSessions.add(session);
+      else onlineSessions.delete(session);
+    },
     authorizePeers(allowed) {
       disconnect();
       if (!allowed.size) {
@@ -293,6 +301,7 @@ export function createUsage(
     setPaused(reason, paused) {
       if (paused) {
         if (!pauses.size) {
+          onlineSessions.clear();
           links.suspend();
           listener?.stop();
           listener = undefined;

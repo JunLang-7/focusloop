@@ -193,7 +193,15 @@ import { remainingSeconds, usageKey, usageRows } from '../core/usage-view';
           <details class="small" data-testid="usage-pair" (toggle)="onPairToggle($event)">
             <summary>
               {{ t('usage.share') }} ·
-              {{ t(data()?.sharing ? 'usage.authorized' : 'usage.offlineOnly') }}
+              {{
+                t(
+                  data()?.peerConnected
+                    ? 'usage.linked'
+                    : data()?.sharing
+                      ? 'usage.authorized'
+                      : 'usage.offlineOnly'
+                )
+              }}
             </summary>
             <p>{{ t('usage.shareHint') }}</p>
             @if (data()?.sharing || invitation()) {

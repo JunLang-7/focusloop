@@ -13,5 +13,6 @@ export interface UsageSnapshot {
   extraMinutes?: Record<string, number>;
   status: string;
   sharing?: boolean;
+  peerConnected?: boolean;
   connectedBrowsers: string[];
 }

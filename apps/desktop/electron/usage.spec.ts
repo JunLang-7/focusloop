@@ -296,6 +296,7 @@ it('enforces a shared minute across two isolated controllers over loopback and s
     }
     expect(a.app.snapshot().sharing).toBe(false);
     const port = await a.app.hostUsage(host, 'b', secret, [group]);
+    expect(a.app.snapshot().peerConnected).toBe(false);
     b.app.configureLinks(
       new Map([['a', { secret, groups: [group], dial: () => dialUsagePeer(host, port) }]]),
     );
@@ -303,15 +304,20 @@ it('enforces a shared minute across two isolated controllers over loopback and s
       expect(a.app.snapshot().usedMs[group]).toBe(60000);
       expect(b.app.browser('chrome', '')).toContain('douyin.com');
     });
+    expect(a.app.snapshot().peerConnected).toBe(true);
+    expect(b.app.snapshot().peerConnected).toBe(true);
     expect(a.app.snapshot().sharing).toBe(true);
     expect(b.app.snapshot().sharing).toBe(true);
     expect(JSON.stringify(a.app.snapshot())).not.toContain(secret);
     a.tick('douyin.exe');
     expect(a.minimize).toHaveBeenCalledOnce();
     a.app.setPaused('lock', true);
+    expect(a.app.snapshot().peerConnected).toBe(false);
+    await vi.waitFor(() => expect(b.app.snapshot().peerConnected).toBe(false));
     expect(a.app.isHostingUsage()).toBe(false);
     a.app.setPaused('lock', false);
     await vi.waitFor(() => expect(a.app.isHostingUsage()).toBe(true));
+    await vi.waitFor(() => expect(a.app.snapshot().peerConnected).toBe(true), { timeout: 5000 });
     a.app.configureLinks(new Map());
     expect(a.app.isHostingUsage()).toBe(false);
     expect(a.app.snapshot().usedMs[group]).toBeLessThan(60000);
