@@ -128,22 +128,47 @@ it('shows actual focus duration after ending', async () => {
   render().press('开始专注');
   await vi.advanceTimersByTimeAsync(120000);
   render().press('结束专注');
-  expect(render().text).toMatch(/0?2:00/);
+  const result = render();
+  expect(result.nodes.find((n) => n.adjustsFontSizeToFit).label).toBe('02:00');
+  expect(result.text).toContain('准备用时 00:30');
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(render().nodes.find((n) => n.adjustsFontSizeToFit).label).toBe('02:00');
 });
 it('gives feedback for a wrong QR', async () => {
   await (await open()).press('连接电脑');
+  const scan = render().nodes.find((n) => n.onBarcodeScanned).onBarcodeScanned;
+  scan({ data: 'https://example.org' });
+  scan({ data: 'https://example.org' });
+  expect(m.pair).not.toHaveBeenCalled();
+  expect(m.alert).toHaveBeenCalledTimes(1);
+  const retry = m.alert.mock.calls[0]![2].find((a: { text: string }) => a.text === '重新扫码');
+  await retry.onPress();
+  const code = 'focusloop-v1:192.168.1.10:' + 'a'.repeat(64);
   render()
     .nodes.find((n) => n.onBarcodeScanned)
-    .onBarcodeScanned({ data: 'https://example.org' });
-  expect(m.pair).not.toHaveBeenCalled();
-  expect(m.alert.mock.calls.length > 0 || render().text.includes('不是')).toBe(true);
+    .onBarcodeScanned({ data: code });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(m.pair).toHaveBeenCalledTimes(1);
+  expect(m.pair).toHaveBeenCalledWith('focusloop.pairing', code);
 });
 it('keeps explicit opt out on foreground', async () => {
   (await open()).press('这次不计时');
   m.active('active');
+  await vi.advanceTimersByTimeAsync(0);
+  expect(m.remind).toHaveBeenLastCalledWith(null);
   expect(render().text).toContain('再准备一次');
+  render().press('再准备一次');
+  await vi.advanceTimersByTimeAsync(0);
+  expect(m.remind).toHaveBeenLastCalledWith(expect.any(Number));
 });
 it('does not claim a reminder when permission is denied', async () => {
   m.remind.mockResolvedValue(false);
-  expect((await open()).text).not.toContain('提醒你');
+  const denied = await open();
+  expect(denied.text).not.toContain('提醒你');
+  expect(denied.text).toContain('仅在应用内计时');
+  m.remind.mockResolvedValue(true);
+  m.active('active');
+  await vi.advanceTimersByTimeAsync(0);
+  expect(render().text).toContain('提醒你');
+  expect(render().text).not.toContain('系统提醒不可用');
 });
