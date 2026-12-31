@@ -323,7 +323,7 @@ export const zh: Record<MessageKey, string> = {
   'focus.taskMeta': '约 {minutes} 分钟',
   'focus.nextTask': '下一小步',
   'focus.startThree': '先做 3 分钟',
-  'focus.continueNext': '继续这一步',
+  'focus.continueNext': '开始下一步',
   'focus.readyHint': '到点可以停。',
   'focus.completeEyebrow': '完成了一步',
   'focus.stepDone': '这一步完成了',

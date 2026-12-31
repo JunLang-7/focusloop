@@ -297,11 +297,11 @@ test('the bottom slot carries the return card and nothing else, and the step cle
             reading.evaluate((node) => {
               const copy = node.getBoundingClientRect();
               const actions = node.nextElementSibling!.getBoundingClientRect();
-              // Classic stacks the actions below. Journey reserves a separate left column.
+              // Classic stacks the actions below. Journey reserves a separate right column.
               return (
                 copy.height > 0 &&
                 node.scrollHeight > node.clientHeight &&
-                (copy.bottom <= actions.top || actions.right <= copy.left)
+                (copy.bottom <= actions.top || copy.right <= actions.left)
               );
             }),
           )

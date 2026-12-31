@@ -359,7 +359,7 @@ const en = {
   'focus.taskMeta': 'about {minutes} min',
   'focus.nextTask': 'Next small step',
   'focus.startThree': 'Start for 3 minutes',
-  'focus.continueNext': 'Continue with this step',
+  'focus.continueNext': 'Start next step',
   'focus.readyHint': 'A small start is enough.',
   'focus.completeEyebrow': 'One step done',
   'focus.stepDone': 'Step complete',

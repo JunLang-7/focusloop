@@ -210,7 +210,7 @@ const NOTICE_GAP = 16;
           unmounts the slot, which is the one thing that can remove the element holding focus without
           putting it anywhere else. Programmatically focusable, never in the tab order.
         -->
-        <main class="focus-stage" #stage tabindex="-1">
+        <div class="focus-stage" #stage tabindex="-1">
           <div class="focus-progress-strip" aria-label="{{ t('focus.progress') }}">
             <span class="focus-progress-strip__item">
               <span class="focus-progress-strip__label">{{ t('focus.progress') }}</span>
@@ -696,7 +696,7 @@ const NOTICE_GAP = 16;
               </div>
             }
           </section>
-        </main>
+        </div>
         <fl-focus-notice #noticeRoot />
       </div>
     } @else {

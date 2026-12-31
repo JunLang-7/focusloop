@@ -1355,6 +1355,9 @@ test('finishing a step arrives once, and says nothing that accumulates', async (
    * The next step is usable from the first frame: the motion is decoration, not a gate.
    */
   const next = confirmation.getByTestId('start-task');
+  await expect(next).toHaveAccessibleName('Start next step');
+  await expect(window.getByRole('main')).toHaveCount(1);
+  const upcoming = await confirmation.getByTestId('task-title').innerText();
   await expect(next).toBeEnabled();
 
   /*
@@ -1366,6 +1369,8 @@ test('finishing a step arrives once, and says nothing that accumulates', async (
 
   await next.click();
   await stateIs('FOCUSED');
+
+  await expect(window.getByTestId('task-title')).toHaveText(upcoming);
 
   // Reduced motion: the same confirmation, arriving at once instead of rising.
   await window.emulateMedia({ reducedMotion: 'reduce' });

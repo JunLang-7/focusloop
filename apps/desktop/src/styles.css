@@ -3760,12 +3760,12 @@ fl-focus.journey {
   }
   .focus-notice .resume {
     display: grid;
-    grid-template-columns: minmax(150px, 29%) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) minmax(150px, 29%);
     grid-template-rows: minmax(0, 1fr);
     gap: 18px;
   }
   .focus-notice .resume__actions {
-    grid-column: 1;
+    grid-column: 2;
     grid-row: 1;
     flex-direction: column;
     flex-wrap: nowrap;
@@ -3779,7 +3779,7 @@ fl-focus.journey {
     border-radius: 14px;
   }
   .focus-notice .resume__reading {
-    grid-column: 2;
+    grid-column: 1;
     grid-row: 1;
   }
   .focus-workspace:has(.focus-notice) .focus-task__copy {
