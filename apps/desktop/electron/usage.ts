@@ -110,7 +110,9 @@ export function createUsage(
     const next = dayOf(t);
     if (day === next) return;
     peers?.configure(grants, dates(t));
-    if (Object.keys(usedMs).length) history.set(day, { usedMs, extraMinutes });
+    // A peer can exhaust a group before this device has any local samples.
+    if (Object.keys(usedMs).length || Object.keys(extraMinutes).length)
+      history.set(day, { usedMs, extraMinutes });
     day = next;
     const saved = history.get(day);
     history.delete(day);
@@ -267,7 +269,7 @@ export function createUsage(
         !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
         !entry?.usedMs ||
         typeof entry.usedMs !== 'object' ||
-        !Object.keys(entry.usedMs).length
+        (!Object.keys(entry.usedMs).length && !Object.keys(entry.extraMinutes ?? {}).length)
       )
         return;
       history.set(date, { usedMs: entry.usedMs, extraMinutes: entry.extraMinutes ?? {} });

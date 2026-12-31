@@ -400,3 +400,23 @@ it('splits a short foreground sample across local midnight without losing either
   ]);
   restarted.dispose();
 });
+
+it('keeps a local extension after restart when the limit was reached entirely on a peer', () => {
+  const { app, open, tick } = fixture();
+  const group = 'group:douyin';
+  const grants = new Map([['peer', [group] as const]]);
+  app.authorizePeers(grants);
+  app.receiveUsage('peer', { day: app.snapshot().day, group, ms: 60000 });
+  expect(app.browser('chrome', '')).toContain('douyin.com');
+  app.extend(group);
+  app.dispose();
+  const restarted = open();
+  restarted.authorizePeers(grants);
+  expect(restarted.snapshot().extraMinutes?.[group]).toBe(5);
+  expect(restarted.browser('chrome', '')).toEqual([]);
+  tick('demo.exe', 86400000);
+  expect(restarted.snapshot().extraMinutes?.[group]).toBeUndefined();
+  tick('demo.exe', -86400000);
+  expect(restarted.snapshot().extraMinutes?.[group]).toBe(5);
+  restarted.dispose();
+});
