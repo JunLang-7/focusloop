@@ -1,5 +1,5 @@
 import { createUsage } from './usage';
-import { BrowserWindow, Menu, Notification, app } from 'electron';
+import { BrowserWindow, Menu, Notification, app, powerMonitor } from 'electron';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { createPreparation } from './preparation';
@@ -174,6 +174,14 @@ async function bootstrap(): Promise<void> {
     alert.on('click', () => surfaceWindow(BrowserWindow.getAllWindows()));
     alert.show();
   });
+  const sleep = () => usage.setPaused('sleep', true);
+  const wake = () => usage.setPaused('sleep', false);
+  const lock = () => usage.setPaused('lock', true);
+  const unlock = () => usage.setPaused('lock', false);
+  powerMonitor.on('suspend', sleep);
+  powerMonitor.on('resume', wake);
+  powerMonitor.on('lock-screen', lock);
+  powerMonitor.on('unlock-screen', unlock);
   const disposeIpc = registerIpcHandlers(
     service,
     router,
@@ -288,6 +296,10 @@ async function bootstrap(): Promise<void> {
     sensor.dispose();
     presence.dispose();
     presenceSampler.dispose();
+    powerMonitor.off('suspend', sleep);
+    powerMonitor.off('resume', wake);
+    powerMonitor.off('lock-screen', lock);
+    powerMonitor.off('unlock-screen', unlock);
     usage.dispose();
     preparation.dispose();
     disposeIpc();

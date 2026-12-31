@@ -51,7 +51,7 @@ export function createUsage(
   now = Date.now,
   supported = process.platform === 'win32',
   warn?: () => void,
-): UsageController {
+): UsageController & { setPaused(reason: 'sleep' | 'lock', paused: boolean): void } {
   let settings = off();
   let day = dayOf(now());
   let usedMs: Record<string, number> = {};
@@ -98,6 +98,7 @@ export function createUsage(
   let stop: (() => void) | undefined;
   let last: number | undefined;
   let generation = 0;
+  const pauses = new Set<'sleep' | 'lock'>();
   const tabs = new Map<string, { host: string; at: number }>();
   function resetDay(t: number) {
     const next = dayOf(t);
@@ -140,7 +141,7 @@ export function createUsage(
     return tab && t >= tab.at && t - tab.at < 3500 ? tab : undefined;
   }
   function begin() {
-    if (!settings.enabled) return;
+    if (pauses.size || !settings.enabled) return;
     if (!supported) {
       status = 'unsupported';
       return;
@@ -284,6 +285,14 @@ export function createUsage(
       return pendingUsage(days, allowed).filter((update) => window.includes(update.day));
     },
     snapshot,
+    setPaused(reason, paused) {
+      if (paused) {
+        if (!pauses.size) disable();
+        pauses.add(reason);
+      } else if (pauses.delete(reason) && !pauses.size) {
+        begin();
+      }
+    },
     configure(next) {
       resetDay(now());
       for (const entry of history.values()) {
@@ -330,7 +339,8 @@ export function createUsage(
       return snapshot();
     },
     browser(browser, host) {
-      if (!settings.enabled || !supported || !['chrome', 'edge'].includes(browser)) return [];
+      if (pauses.size || !settings.enabled || !supported || !['chrome', 'edge'].includes(browser))
+        return [];
       const t = now();
       resetDay(t);
       tabs.set(browser, { host, at: t });

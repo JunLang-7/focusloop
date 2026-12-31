@@ -216,3 +216,28 @@ it('rejects stale tabs, lock gaps, suspend and previous days', () => {
   tick('unknown.exe', 86400000);
   expect(app.snapshot().usedMs).toEqual({});
 });
+
+it('keeps sampling paused after wake until unlocked and discards late samples and browser tabs', () => {
+  const { app, tick, stop } = fixture();
+  tick('chrome.exe');
+  app.setPaused('lock', true);
+  app.setPaused('sleep', true);
+  expect(stop).toHaveBeenCalledOnce();
+  app.setPaused('sleep', false);
+  app.browser('chrome', 'www.douyin.com');
+  tick('chrome.exe');
+  tick('chrome.exe');
+  expect(app.snapshot().usedMs).toEqual({});
+  app.setPaused('lock', false);
+  tick('chrome.exe');
+  app.setPaused('lock', false);
+  tick('chrome.exe');
+  expect(app.snapshot().usedMs).toEqual({ 'app:chrome.exe': 1000, 'group:browsers': 1000 });
+  app.setPaused('sleep', true);
+  app.configure({ enabled: false, limits: {} });
+  app.setPaused('sleep', false);
+  tick('chrome.exe');
+  tick('chrome.exe');
+  expect(app.snapshot().usedMs['app:chrome.exe']).toBe(1000);
+  app.dispose();
+});
