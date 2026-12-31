@@ -32,25 +32,18 @@ sleep 12
 adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' | head -5 || true
 adb logcat -b crash -d | tail -35
 adb exec-out screencap -p > smoke/start.png
-adb shell uiautomator dump /sdcard/ui.xml
-adb exec-out cat /sdcard/ui.xml > "$RUNNER_TEMP/ui.xml"
+# The live one-second timer prevents UIAutomator from reaching idle.
+# Use the observed first chip position in the fixed Pixel 5 profile.
 adb shell pidof "$app" || { adb logcat -b crash -d | tail -45; exit 1; }
-python3 - <<'PY'
-import os, re, xml.etree.ElementTree as E, subprocess
-root=E.parse(os.environ['RUNNER_TEMP']+'/ui.xml').getroot()
-texts=[i.get('text','') for i in root.iter()]
-print([s for s in texts if s][:32])
-assert '开始专注' in texts, 'offline startup failed'
-node=next(i for i in root.iter() if i.get('text')=='1 分')
-a,b,c,d=map(int,re.findall('[0-9]+',node.get('bounds')))
-subprocess.run(['adb','shell','input','tap',str((a+c)//2),str((b+d)//2)],check=True)
-PY
+adb shell wm size | grep -F '1080x2340'
+adb shell input tap 154 1162
 sleep 2
 adb shell dumpsys alarm | grep -E 'dev.focusloop.mobile.debug' | head -15 || true
 adb exec-out screencap -p > smoke/one-minute.png
 adb shell input keyevent KEYCODE_HOME
 adb shell input keyevent KEYCODE_SLEEP
-sleep 65
+adb shell dumpsys power | grep 'mWakefulness=' || true
+sleep 63
 adb shell dumpsys notification --noredact > "$RUNNER_TEMP/notify.txt"
 grep -E 'NotificationRecord.*pkg=dev.focusloop.mobile.debug|该开始了|放下手机' "$RUNNER_TEMP/notify.txt" | head -10 || true
 adb shell input keyevent KEYCODE_WAKEUP
@@ -59,6 +52,17 @@ adb shell cmd statusbar expand-notifications
 sleep 1
 adb exec-out screencap -p > smoke/notifications.png
 adb shell cmd statusbar collapse
+adb shell am start -W -n "$app/dev.focusloop.mobile.MainActivity"
+sleep 3
+adb exec-out screencap -p > smoke/overdue-normal.png
+adb shell input tap 540 1380
+sleep 2
+adb exec-out screencap -p > smoke/focus.png
+adb shell dumpsys notification --noredact | grep -E 'NotificationRecord.*pkg=dev.focusloop.mobile.debug' | head -6 || true
+adb shell input tap 540 1090
+sleep 1
+adb exec-out screencap -p > smoke/closed.png
+adb shell am force-stop "$app"
 adb shell settings put system font_scale 1.5
 adb shell wm size 900x1600
 adb shell am start -W -n "$app/dev.focusloop.mobile.MainActivity"
@@ -66,8 +70,13 @@ sleep 5
 adb exec-out screencap -p > smoke/overdue.png
 adb shell pidof "$app"
 adb shell pm revoke "$app" android.permission.POST_NOTIFICATIONS
+adb shell pm set-permission-flags "$app" android.permission.POST_NOTIFICATIONS user-set user-fixed
+adb shell cmd appops set "$app" SCHEDULE_EXACT_ALARM deny
 adb shell am start -W -S -n "$app/dev.focusloop.mobile.MainActivity"
 sleep 6
 adb exec-out screencap -p > smoke/permission.png
+adb shell input swipe 400 1340 400 300 600
+sleep 1
+adb exec-out screencap -p > smoke/permission-scroll.png
 adb shell pidof "$app"
 grep -q 'NotificationRecord.*pkg=dev.focusloop.mobile.debug' "$RUNNER_TEMP/notify.txt" || { echo 'No posted reminder found'; exit 1; }
