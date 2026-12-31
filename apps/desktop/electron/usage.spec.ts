@@ -278,3 +278,43 @@ it('gates authorized peer retries on both lock and sleep, then forgets links on 
     vi.useRealTimers();
   }
 });
+
+it('enforces a shared minute across two isolated controllers over loopback and stops on revoke', async () => {
+  const { dialUsagePeer } = await import('./bridge/usage-link');
+  const a = fixture(),
+    b = fixture();
+  const host = '127.0.0.1',
+    group = 'group:douyin',
+    secret = 'b'.repeat(64);
+  try {
+    a.tick('douyin.exe');
+    b.tick('chrome.exe');
+    for (let i = 0; i < 30; i++) {
+      a.tick('douyin.exe');
+      b.app.browser('chrome', 'www.douyin.com');
+      b.tick('chrome.exe');
+    }
+    const port = await a.app.hostUsage(host, 'b', secret, [group]);
+    b.app.configureLinks(
+      new Map([['a', { secret, groups: [group], dial: () => dialUsagePeer(host, port) }]]),
+    );
+    await vi.waitFor(() => {
+      expect(a.app.snapshot().usedMs[group]).toBe(60000);
+      expect(b.app.browser('chrome', '')).toContain('douyin.com');
+    });
+    a.tick('douyin.exe');
+    expect(a.minimize).toHaveBeenCalledOnce();
+    a.app.setPaused('lock', true);
+    expect(a.app.isHostingUsage()).toBe(false);
+    a.app.setPaused('lock', false);
+    await vi.waitFor(() => expect(a.app.isHostingUsage()).toBe(true));
+    a.app.configureLinks(new Map());
+    expect(a.app.isHostingUsage()).toBe(false);
+    expect(a.app.snapshot().usedMs[group]).toBeLessThan(60000);
+    b.app.configureLinks(new Map());
+    expect(b.app.browser('chrome', '')).toEqual([]);
+  } finally {
+    a.app.dispose();
+    b.app.dispose();
+  }
+});

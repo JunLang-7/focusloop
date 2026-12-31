@@ -1,3 +1,4 @@
+import { listenForUsagePeer } from './bridge/usage-link';
 import { usagePeerLifecycle } from './bridge/usage-peer';
 import { randomUUID } from 'node:crypto';
 import {
@@ -292,12 +293,18 @@ export function createUsage(
       if (paused) {
         if (!pauses.size) {
           links.suspend();
+          listener?.stop();
+          listener = undefined;
           disable();
         }
         pauses.add(reason);
       } else if (pauses.delete(reason) && !pauses.size) {
         begin();
         links.resume();
+        if (binding?.port)
+          void listen(binding).catch(() => {
+            /* Remain offline until the user retries. */
+          });
       }
     },
     configure(next) {
@@ -315,7 +322,7 @@ export function createUsage(
       const changed = next.enabled !== settings.enabled;
       settings = structuredClone(next);
       if (!settings.enabled) {
-        links.shutdown();
+        stopSharing();
         disconnect();
       }
       if (changed || (next.enabled && status === 'unavailable')) {
@@ -343,7 +350,7 @@ export function createUsage(
       return snapshot();
     },
     clear() {
-      links.shutdown();
+      stopSharing();
       clearPeerUsage(store);
       store.setMeta(TOTALS, 'null');
       forget();
@@ -358,18 +365,79 @@ export function createUsage(
       return blockedSites(effective(), combined(), browser);
     },
     reset() {
-      links.shutdown();
+      stopSharing();
       forget();
       disable();
       settings = off();
       usedMs = {};
     },
     dispose() {
-      links.shutdown();
+      stopSharing();
       disconnect();
       disable();
     },
   };
   const links = usagePeerLifecycle(controller);
-  return { ...controller, configureLinks: links.configure };
+
+  type Binding = { host: string; peer: string; secret: string; port: number };
+  let listening = false;
+  let binding: Binding | undefined;
+  let listener: ReturnType<typeof listenForUsagePeer> | undefined;
+  function stopSharing() {
+    listener?.stop();
+    listener = undefined;
+    binding = undefined;
+    links.shutdown();
+  }
+  async function listen(config: Binding) {
+    const pending = listenForUsagePeer(
+      config.host,
+      config.peer,
+      config.secret,
+      controller,
+      config.port,
+    );
+    listening = false;
+    listener = pending;
+    try {
+      const port = await pending.ready;
+      if (listener !== pending) throw new Error('Pairing cancelled');
+      listening = true;
+      config.port = port;
+      return port;
+    } catch (error) {
+      pending.stop();
+      if (listener === pending) listener = undefined;
+      throw error;
+    }
+  }
+  return {
+    ...controller,
+    configureLinks(approved: Parameters<typeof links.configure>[0]) {
+      stopSharing();
+      links.configure(approved);
+    },
+    async hostUsage(host: string, peer: string, secret: string, groups: readonly SharedGroup[]) {
+      if (
+        pauses.size ||
+        !groups.length ||
+        groups.some((g) => g !== 'group:douyin' && g !== 'group:browsers')
+      )
+        throw new Error('Missing active consent');
+      stopSharing();
+      controller.authorizePeers(new Map([[peer, groups]]));
+      const config = { host, peer, secret, port: 0 };
+      binding = config;
+      try {
+        return await listen(config);
+      } catch (error) {
+        if (binding === config) {
+          stopSharing();
+          controller.authorizePeers(new Map());
+        }
+        throw error;
+      }
+    },
+    isHostingUsage: () => !!listener && listening,
+  };
 }

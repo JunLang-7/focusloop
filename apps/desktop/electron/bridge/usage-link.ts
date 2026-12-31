@@ -12,12 +12,18 @@ function checkHost(host: string) {
 }
 
 /** Bind only to the chosen adapter. The caller owns authorization and must stop on revocation. */
-export function listenForUsagePeer(host: string, peer: string, secret: string, usage: Counters) {
+export function listenForUsagePeer(
+  host: string,
+  peer: string,
+  secret: string,
+  usage: Counters,
+  port = 0,
+) {
   checkHost(host);
   if (!peer.trim() || !/^[0-9a-f]{64}$/.test(secret)) throw new Error('Missing usage pairing');
   const server = new WebSocketServer({
     host,
-    port: 0,
+    port,
     path,
     maxPayload: FRAME_LIMIT,
     perMessageDeflate: false,
