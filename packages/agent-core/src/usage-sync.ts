@@ -122,6 +122,9 @@ export class UsageLedger {
 
 type LocalStore = Pick<FocusLoopStore, 'getMeta' | 'setMeta'>;
 const PEERS = 'usage-peer-counters-v1';
+export function clearPeerUsage(store: LocalStore) {
+  store.setMeta(PEERS, 'null');
+}
 
 /** Rebuild only with currently authorized identities. Stored data never grants access. */
 export function openUsageLedger(

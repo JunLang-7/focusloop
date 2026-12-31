@@ -53,6 +53,44 @@ it('restores the same local date across clock changes and restart, then erases e
   expect(read().deviceId).not.toBe(id);
 });
 
+it('combines two offline controllers without echo and enforces both surfaces after restart', () => {
+  const a = fixture(),
+    b = fixture();
+  const group = 'group:douyin';
+  const allow = new Map([['b', [group] as const]]);
+  a.app.authorizePeers(allow);
+  b.app.authorizePeers(new Map([['a', [group]]]));
+  a.tick('douyin.exe');
+  b.tick('chrome.exe');
+  for (let i = 0; i < 30; i++) {
+    a.tick('douyin.exe');
+    b.app.browser('chrome', 'www.douyin.com');
+    b.tick('chrome.exe');
+  }
+  const [update] = b.app.outgoingUsage('a');
+  expect(a.app.receiveUsage('unknown', update)).toBe(false);
+  expect(a.app.receiveUsage('b', update)).toBe(true);
+  expect(a.app.receiveUsage('b', update)).toBe(false);
+  expect(a.app.outgoingUsage('b')).toEqual([{ day: a.app.snapshot().day, group, ms: 30000 }]);
+  expect(b.app.receiveUsage('a', a.app.outgoingUsage('b')[0])).toBe(true);
+  expect(b.app.browser('edge', '')).toContain('douyin.com');
+  a.app.dispose();
+  const restarted = a.open();
+  expect(restarted.outgoingUsage('b')).toEqual([]);
+  restarted.authorizePeers(allow);
+  a.tick('douyin.exe');
+  expect(a.minimize).toHaveBeenCalledOnce();
+  expect(restarted.snapshot().usedMs[group]).toBe(60000);
+  restarted.extend(group);
+  expect(restarted.browser('chrome', '')).toEqual([]);
+  restarted.authorizePeers(new Map());
+  expect(restarted.snapshot().usedMs[group]).toBe(30000);
+  expect(restarted.receiveUsage('b', update)).toBe(false);
+  b.app.clear();
+  expect(b.app.outgoingUsage('a')).toEqual([]);
+  expect(b.app.receiveUsage('a', update)).toBe(false);
+});
+
 it('bounds device history to seven active local dates', () => {
   const { tick, map } = fixture();
   for (let i = 0; i < 10; i++) {

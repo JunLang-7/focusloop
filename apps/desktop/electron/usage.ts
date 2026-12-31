@@ -1,9 +1,19 @@
 import { randomUUID } from 'node:crypto';
+import {
+  openUsageLedger,
+  clearPeerUsage,
+  pendingUsage,
+  type GroupUpdate,
+  type SharedGroup,
+} from '@focusloop/agent-core';
 import { recordUsage, blockedSites, limitedApp, reached } from '@focusloop/agent-core';
 import type { UsageSettings, UsageSnapshot } from '@focusloop/shared-types';
 import { watchForeground } from './windows-usage';
 
 export interface UsageController {
+  authorizePeers(grants: ReadonlyMap<string, readonly SharedGroup[]>): void;
+  receiveUsage(peer: string, update: unknown): boolean;
+  outgoingUsage(peer: string): GroupUpdate[];
   snapshot(): UsageSnapshot;
   configure(settings: UsageSettings): UsageSnapshot;
   clear(): UsageSnapshot;
@@ -48,7 +58,26 @@ export function createUsage(
   let extraMinutes: Record<string, number> = {};
   let deviceId: string | undefined;
   const history = new Map<string, DailyUsage>();
+  let peers: ReturnType<typeof openUsageLedger> | undefined;
+  let grants = new Map<string, readonly SharedGroup[]>();
+  function dates(t: number) {
+    const d = new Date(t);
+    d.setHours(12, 0, 0, 0);
+    return Array.from({ length: 7 }, () => {
+      const date = dayOf(d.getTime());
+      d.setDate(d.getDate() - 1);
+      return date;
+    });
+  }
+  function combined() {
+    return peers?.combined(day, usedMs) ?? usedMs;
+  }
+  function disconnect() {
+    peers = undefined;
+    grants.clear();
+  }
   function forget() {
+    disconnect();
     deviceId = undefined;
     history.clear();
     extraMinutes = {};
@@ -73,6 +102,7 @@ export function createUsage(
   function resetDay(t: number) {
     const next = dayOf(t);
     if (day === next) return;
+    peers?.configure(grants, dates(t));
     if (Object.keys(usedMs).length) history.set(day, { usedMs, extraMinutes });
     day = next;
     const saved = history.get(day);
@@ -85,7 +115,7 @@ export function createUsage(
     last = undefined;
   }
   function persist(extra = extraMinutes) {
-    if (Object.keys(usedMs).length) deviceId ??= randomUUID();
+    if (Object.keys(usedMs).length || history.size) deviceId ??= randomUUID();
     store.setMeta(
       TOTALS,
       JSON.stringify({
@@ -143,13 +173,20 @@ export function createUsage(
           if (idle >= 300) {
             status = 'idle';
             last = undefined;
-            if (limitedApp(effective(), usedMs, name)) limit();
+            if (limitedApp(effective(), combined(), name)) limit();
             return;
           }
           const browser = name === 'chrome.exe' ? 'chrome' : name === 'msedge.exe' ? 'edge' : '';
           const policy = effective();
           if (dt > 0 && dt <= 2500) {
-            const nearing = recordUsage(policy, usedMs, name, fresh(browser, t)?.host ?? '', dt);
+            const nearing = recordUsage(
+              policy,
+              usedMs,
+              name,
+              fresh(browser, t)?.host ?? '',
+              dt,
+              peers?.combined(day, {}),
+            );
             persist();
             if (nearing) {
               try {
@@ -159,7 +196,7 @@ export function createUsage(
               }
             }
           }
-          if (limitedApp(policy, usedMs, name)) limit();
+          if (limitedApp(policy, combined(), name)) limit();
         } catch {
           last = undefined;
           status = 'unavailable';
@@ -207,15 +244,45 @@ export function createUsage(
     resetDay(t);
     return {
       day,
-      hasHistory: history.size > 0 || Object.keys(usedMs).length > 0,
+      hasHistory: !!deviceId || history.size > 0 || Object.keys(usedMs).length > 0,
       settings: structuredClone(settings),
-      usedMs: { ...usedMs },
+      usedMs: { ...combined() },
       extraMinutes: { ...extraMinutes },
       status,
       connectedBrowsers: [...tabs.keys()].filter((b) => fresh(b, t)),
     };
   }
   return {
+    authorizePeers(allowed) {
+      disconnect();
+      if (!allowed.size) {
+        clearPeerUsage(store);
+        return;
+      }
+      if (!supported || !settings.enabled) throw new Error('Enable local usage first');
+      const t = now();
+      resetDay(t);
+      deviceId ??= randomUUID();
+      persist();
+      const next = new Map([...allowed].map(([id, keys]) => [id, [...keys]] as const));
+      peers = openUsageLedger(store, deviceId, next, dates(t));
+      grants = next;
+    },
+    receiveUsage(peer, update) {
+      if (!settings.enabled || !peers || !grants.has(peer)) return false;
+      resetDay(now());
+      return peers.receive(peer, update);
+    },
+    outgoingUsage(peer) {
+      const allowed = grants.get(peer);
+      if (!settings.enabled || !allowed || !peers || peer === deviceId) return [];
+      const t = now();
+      resetDay(t);
+      const days = new Map([...history].map(([key, value]) => [key, value.usedMs]));
+      days.set(day, usedMs);
+      const window = dates(t);
+      return pendingUsage(days, allowed).filter((update) => window.includes(update.day));
+    },
     snapshot,
     configure(next) {
       resetDay(now());
@@ -231,6 +298,7 @@ export function createUsage(
       store.setMeta(PREF, JSON.stringify(next));
       const changed = next.enabled !== settings.enabled;
       settings = structuredClone(next);
+      if (!settings.enabled) disconnect();
       if (changed || (next.enabled && status === 'unavailable')) {
         disable();
         begin();
@@ -247,7 +315,7 @@ export function createUsage(
         !Object.hasOwn(settings.limits, key) ||
         !current ||
         current > 1435 ||
-        !reached(policy, usedMs, key)
+        !reached(policy, combined(), key)
       )
         throw new Error('Cannot extend this budget');
       const next = { ...extraMinutes, [key]: (extraMinutes[key] ?? 0) + 5 };
@@ -256,6 +324,7 @@ export function createUsage(
       return snapshot();
     },
     clear() {
+      clearPeerUsage(store);
       store.setMeta(TOTALS, 'null');
       forget();
       return snapshot();
@@ -265,7 +334,7 @@ export function createUsage(
       const t = now();
       resetDay(t);
       tabs.set(browser, { host, at: t });
-      return blockedSites(effective(), usedMs, browser);
+      return blockedSites(effective(), combined(), browser);
     },
     reset() {
       forget();
@@ -273,6 +342,9 @@ export function createUsage(
       settings = off();
       usedMs = {};
     },
-    dispose: disable,
+    dispose() {
+      disconnect();
+      disable();
+    },
   };
 }

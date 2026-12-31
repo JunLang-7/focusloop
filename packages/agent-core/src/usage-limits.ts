@@ -107,6 +107,7 @@ export function recordUsage(
   exe: string,
   host: string,
   ms: number,
+  remote?: Totals,
 ): boolean {
   if (!settings.enabled) return false;
   const delta: Totals = {};
@@ -117,7 +118,7 @@ export function recordUsage(
     if (!added || minutes < 1 || minutes > 1440) return false;
     const budget = minutes * 60000;
     const threshold = budget - Math.min(60000, budget / 2);
-    const total = totalFor(usedMs, key);
+    const total = totalFor(usedMs, key) + (remote?.[key] ?? 0);
     return total < budget && total >= threshold && total - added < threshold;
   });
 }
