@@ -384,3 +384,19 @@ it('stops peer retries and refuses browser and peer traffic immediately after ex
     vi.useRealTimers();
   }
 });
+
+it('splits a short foreground sample across local midnight without losing either day', () => {
+  const { app, tick, open } = fixture();
+  tick('douyin.exe', 12 * 3600000 - 400);
+  app.authorizePeers(new Map([['peer', ['group:douyin']]]));
+  tick('douyin.exe', 1000);
+  expect(app.snapshot().usedMs['app:douyin.exe']).toBe(600);
+  app.dispose();
+  const restarted = open();
+  restarted.authorizePeers(new Map([['peer', ['group:douyin']]]));
+  expect(restarted.outgoingUsage('peer')).toEqual([
+    { day: '2026-06-02', group: 'group:douyin', ms: 400 },
+    { day: '2026-06-03', group: 'group:douyin', ms: 600 },
+  ]);
+  restarted.dispose();
+});

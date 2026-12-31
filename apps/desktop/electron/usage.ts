@@ -189,8 +189,33 @@ export function createUsage(
         try {
           if (!hasConsent()) return;
           const t = now();
+          // Only split a continuous foreground sample. Clock jumps and sleep stay uncharged.
+          let boundary: number | undefined;
+          let carriedHost = '';
+          if (
+            last !== undefined &&
+            t > last &&
+            t - last <= 2500 &&
+            day !== dayOf(t) &&
+            dayOf(last) === day &&
+            exe &&
+            Number.isFinite(idle) &&
+            idle >= 0 &&
+            idle < 300
+          ) {
+            const midnight = new Date(t).setHours(0, 0, 0, 0);
+            if (midnight > last && midnight <= t) {
+              boundary = midnight;
+              const name = exe.toLowerCase();
+              const browser =
+                name === 'chrome.exe' ? 'chrome' : name === 'msedge.exe' ? 'edge' : '';
+              carriedHost = fresh(browser, t)?.host ?? '';
+              recordUsage(effective(), usedMs, name, carriedHost, midnight - last);
+            }
+          }
           resetDay(t);
-          const dt = last === undefined ? 0 : t - last;
+          const dt = boundary !== undefined ? t - boundary : last === undefined ? 0 : t - last;
+          if (boundary === t) persist();
           last = t;
           status = 'running';
           if (!exe || !Number.isFinite(idle) || idle < 0) {
@@ -213,7 +238,7 @@ export function createUsage(
               policy,
               usedMs,
               name,
-              fresh(browser, t)?.host ?? '',
+              fresh(browser, t)?.host ?? carriedHost,
               dt,
               peers?.combined(day, {}),
             );
