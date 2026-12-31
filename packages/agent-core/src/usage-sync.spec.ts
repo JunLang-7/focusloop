@@ -1,10 +1,59 @@
 import { expect, it } from 'vitest';
-import { UsageLedger, pendingUsage } from './usage-sync';
+import { UsageLedger, pendingUsage, openUsageLedger } from './usage-sync';
+import { createTestEngine } from './test-helpers';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { limitedApp, blockedSites } from './usage-limits';
 
 const day = '2026-12-30';
 const group = 'group:douyin';
 const rules = { enabled: true, limits: { [group]: 1 } };
+
+it('restores peer totals from SQLite only under current consent, and persists revocation', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'usage-ledger-'));
+  const databasePath = join(dir, 'usage.sqlite');
+  const grants = new Map([['phone', [group] as const]]);
+  let db = createTestEngine({ databasePath });
+  try {
+    const update = { day, group, ms: 36000 };
+    const first = openUsageLedger(db.store, 'desktop', grants, [day]);
+    expect(first.receive('phone', update)).toBe(true);
+    db.close();
+    db = createTestEngine({ databasePath });
+    const second = openUsageLedger(db.store, 'desktop', grants, [day]);
+    expect(second.receive('phone', update)).toBe(false);
+    expect(limitedApp(rules, second.combined(day, { [group]: 24000 }), 'douyin.exe')).toBe(true);
+    const revoked = openUsageLedger(db.store, 'desktop', new Map(), [day]);
+    expect(revoked.combined(day, {})).toEqual({});
+    expect(() => second.receive('phone', { ...update, ms: 37000 })).toThrow('Stale usage ledger');
+    expect(openUsageLedger(db.store, 'desktop', grants, [day]).combined(day, {})).toEqual({});
+  } finally {
+    db.close();
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+  }
+});
+
+it('does not acknowledge failed writes or import counters for a different installation', () => {
+  let raw: string | null = null;
+  let fail = false;
+  const store = {
+    getMeta: () => raw,
+    setMeta: (_key: string, value: string) => {
+      if (fail) throw new Error('disk full');
+      raw = value;
+    },
+  };
+  const grants = new Map([['phone', [group] as const]]);
+  const ledger = openUsageLedger(store, 'desktop', grants, [day]);
+  const update = { day, group, ms: 30000 };
+  fail = true;
+  expect(() => ledger.receive('phone', update)).toThrow('disk full');
+  expect(ledger.combined(day, {})).toEqual({});
+  fail = false;
+  expect(ledger.receive('phone', update)).toBe(true);
+  expect(openUsageLedger(store, 'other', grants, [day]).combined(day, {})).toEqual({});
+});
 
 it('replays only granted local counters and converges after offline use and reordered retries', () => {
   const a = new UsageLedger('a'),

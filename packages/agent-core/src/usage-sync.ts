@@ -1,3 +1,5 @@
+import type { FocusLoopStore } from '@focusloop/persistence';
+
 /** Only opted-in group counters leave an installation. Never forward another peer's totals. */
 export type SharedGroup = 'group:douyin' | 'group:browsers';
 export interface GroupUpdate {
@@ -105,4 +107,71 @@ export class UsageLedger {
     }
     return result;
   }
+
+  /** Local persistence only. Outbound sync must always use pendingUsage on local counters. */
+  checkpoint(): string {
+    const rows: [string, GroupUpdate][] = [];
+    for (const [peer, days] of this.peers) {
+      for (const [day, counts] of days) {
+        for (const [group, ms] of counts) rows.push([peer, { day, group, ms }]);
+      }
+    }
+    return JSON.stringify({ owner: this.localId, rows });
+  }
+}
+
+type LocalStore = Pick<FocusLoopStore, 'getMeta' | 'setMeta'>;
+const PEERS = 'usage-peer-counters-v1';
+
+/** Rebuild only with currently authorized identities. Stored data never grants access. */
+export function openUsageLedger(
+  store: LocalStore,
+  localId: string,
+  grants: Grants,
+  dates: readonly string[],
+) {
+  if (!localId) throw new Error('Missing device identity');
+  grants = new Map([...grants].map(([id, keys]) => [id, [...keys]]));
+  dates = [...dates];
+  function restore(raw: string | null) {
+    const next = new UsageLedger(localId);
+    next.configure(grants, dates);
+    if (raw) {
+      const data = JSON.parse(raw) as { owner?: unknown; rows?: unknown } | null;
+      if (data?.owner === localId && Array.isArray(data.rows)) {
+        for (const row of data.rows) {
+          if (Array.isArray(row) && row.length === 2 && typeof row[0] === 'string')
+            next.receive(row[0], row[1]);
+        }
+      }
+    }
+    return next;
+  }
+  const raw = store.getMeta(PEERS);
+  let ledger = restore(raw);
+  const pruned = ledger.checkpoint();
+  if (raw !== pruned) store.setMeta(PEERS, pruned);
+  function commit(next: UsageLedger) {
+    if (store.getMeta(PEERS) !== ledger.checkpoint()) throw new Error('Stale usage ledger');
+    store.setMeta(PEERS, next.checkpoint());
+    ledger = next;
+  }
+  return {
+    receive(peer: string, value: unknown) {
+      const next = restore(ledger.checkpoint());
+      if (!next.receive(peer, value)) return false;
+      commit(next);
+      return true;
+    },
+    configure(allowed: Grants, days: readonly string[]) {
+      const next = restore(ledger.checkpoint());
+      next.configure(allowed, days);
+      commit(next);
+      grants = new Map([...allowed].map(([id, keys]) => [id, [...keys]]));
+      dates = [...days];
+    },
+    combined(day: string, local: Counters) {
+      return ledger.combined(day, local);
+    },
+  };
 }
