@@ -75,3 +75,63 @@ export function attachUsagePeer(
   socket.send(channel.hello);
   return { close, flush };
 }
+
+/** Only start for an authorized peer. Stop on revocation, suspension or shutdown. */
+export function maintainUsagePeer(
+  dial: () => WebSocket,
+  peer: string,
+  secret: string,
+  usage: Pick<UsageController, 'receiveUsage' | 'outgoingUsage'>,
+) {
+  let stopped = false;
+  let delay = 1000;
+  let retry: ReturnType<typeof setTimeout> | undefined;
+  let current: WebSocket | undefined;
+  let session: ReturnType<typeof attachUsagePeer> | undefined;
+
+  function schedule() {
+    if (stopped) return;
+    retry = setTimeout(connect, delay);
+    delay = Math.min(60000, delay * 2);
+  }
+
+  function connect() {
+    if (stopped) return;
+    let socket: WebSocket;
+    try {
+      socket = dial();
+    } catch {
+      schedule();
+      return;
+    }
+    current = socket;
+    socket.once('error', () => socket.terminate());
+    socket.once('close', () => {
+      session = undefined;
+      current = undefined;
+      schedule();
+    });
+    socket.once('open', () => {
+      if (stopped) return socket.terminate();
+      try {
+        session = attachUsagePeer(socket, peer, secret, {
+          receiveUsage: (id, update) => usage.receiveUsage(id, update),
+          outgoingUsage: (id) => {
+            delay = 1000;
+            return usage.outgoingUsage(id);
+          },
+        });
+      } catch {
+        socket.terminate();
+      }
+    });
+  }
+
+  connect();
+  return () => {
+    stopped = true;
+    clearTimeout(retry);
+    if (session) session.close();
+    else current?.terminate();
+  };
+}

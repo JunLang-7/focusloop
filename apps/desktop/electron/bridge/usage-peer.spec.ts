@@ -3,7 +3,7 @@ import { once } from 'node:events';
 import { WebSocket, WebSocketServer } from 'ws';
 import { it, vi, expect } from 'vitest';
 import { FRAME_LIMIT } from '@focusloop/phone-link';
-import { attachUsagePeer } from './usage-peer';
+import { attachUsagePeer, maintainUsagePeer } from './usage-peer';
 
 it('proves pairing before exchanging counters and replays only current totals on reconnect', async () => {
   const secret = randomBytes(32).toString('hex');
@@ -31,10 +31,28 @@ it('proves pairing before exchanging counters and replays only current totals on
     socket.close();
     await once(socket, 'close');
     row.ms = 33000;
-    const again = connect(secret);
-    await vi.waitFor(() => expect(b.receiveUsage).toHaveBeenLastCalledWith('a', row));
-    again.close();
-    await once(again, 'close');
+    const dial = vi.fn(
+      () =>
+        new WebSocket('ws://127.0.0.1:' + port, {
+          maxPayload: FRAME_LIMIT,
+          handshakeTimeout: 8000,
+        }),
+    );
+    const stop = maintainUsagePeer(dial, 'a', secret, b);
+    try {
+      await vi.waitFor(() => expect(b.receiveUsage).toHaveBeenLastCalledWith('a', row));
+      for (const client of server.clients) client.terminate();
+      row.ms = 45000;
+      await vi.waitFor(() => expect(b.receiveUsage).toHaveBeenLastCalledWith('a', row), {
+        timeout: 3000,
+      });
+      expect(dial).toHaveBeenCalledTimes(2);
+    } finally {
+      stop();
+    }
+    await vi.waitFor(() => expect(server.clients.size).toBe(0));
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+    expect(dial).toHaveBeenCalledTimes(2);
   } finally {
     for (const socket of server.clients) socket.terminate();
     server.close();
