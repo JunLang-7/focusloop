@@ -455,3 +455,15 @@ it('requires a new site report after idle even if the previous tab is still fres
   expect(app.snapshot().usedMs['group:douyin']).toBe(500);
   app.dispose();
 });
+
+it('does not repeat a minimize request for duplicate foreground samples', () => {
+  const { app, tick, minimize } = fixture();
+  tick('douyin.exe');
+  for (let i = 0; i < 60; i++) tick('douyin.exe');
+  tick('douyin.exe', 0);
+  expect(minimize).toHaveBeenCalledTimes(1);
+  expect(app.snapshot().usedMs['group:douyin']).toBe(60000);
+  tick('douyin.exe');
+  expect(minimize).toHaveBeenCalledTimes(2);
+  app.dispose();
+});

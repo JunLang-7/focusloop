@@ -188,6 +188,7 @@ export function createUsage(
     }
     const epoch = generation;
     status = 'unavailable';
+    let lastRequest: { name: string; time: number } | undefined;
     stop = watch(
       (exe, idle, limit, issue) => {
         if (epoch !== generation) return;
@@ -235,11 +236,16 @@ export function createUsage(
             return;
           }
           const name = exe.toLowerCase();
+          const minimizeOnce = () => {
+            if (lastRequest?.time === t && lastRequest.name === name) return;
+            limit();
+            lastRequest = { name, time: t };
+          };
           if (idle >= 300) {
             status = 'idle';
             tabs.clear();
             last = undefined;
-            if (limitedApp(effective(), combined(), name)) limit();
+            if (limitedApp(effective(), combined(), name)) minimizeOnce();
             return;
           }
           const browser = name === 'chrome.exe' ? 'chrome' : name === 'msedge.exe' ? 'edge' : '';
@@ -256,7 +262,7 @@ export function createUsage(
             persist();
             if (nearing) notifyWarning();
           }
-          if (limitedApp(policy, combined(), name)) limit();
+          if (limitedApp(policy, combined(), name)) minimizeOnce();
         } catch {
           last = undefined;
           status = 'unavailable';
