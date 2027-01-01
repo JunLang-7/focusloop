@@ -595,6 +595,8 @@ const en = {
   'usage.remove': 'Remove limit',
   'usage.invalid': 'Enter an executable name (.exe) or a hostname and 1–1440 whole minutes.',
   'usage.failed': 'Change failed. Try again.',
+  'usage.split': 'Local app {app} · Web {web}',
+  'usage.remoteTime': 'Other devices {time}',
   'usage.time': '{min}m {sec}s',
   'usage.limit': '{min} min',
   'usage.free': 'No limit',

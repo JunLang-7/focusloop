@@ -48,3 +48,11 @@ export function usageRows(snapshot: UsageSnapshot) {
 export function remainingSeconds(row: { limit?: number | undefined; min: number; sec: number }) {
   return row.limit === undefined ? null : Math.max(0, row.limit * 60 - row.min * 60 - row.sec);
 }
+
+/** Peers share only group totals. Never infer a remote browser or executable. */
+export function douyinBreakdown(used: UsageSnapshot['usedMs']) {
+  const app = used['app:douyin.exe'] ?? 0;
+  const web = used['site:douyin.com'] ?? 0;
+  const remote = Math.max(0, (used['group:douyin'] ?? 0) - app - web);
+  return { app, web, remote };
+}

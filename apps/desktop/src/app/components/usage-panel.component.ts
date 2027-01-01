@@ -8,7 +8,7 @@ import type {
 } from '@focusloop/shared-types';
 import { focusLoopApi } from '../core/app-state.service';
 import { I18nService, type MessageKey } from '../core/i18n/i18n.service';
-import { remainingSeconds, usageKey, usageRows } from '../core/usage-view';
+import { douyinBreakdown, remainingSeconds, usageKey, usageRows } from '../core/usage-view';
 
 /** Local foreground totals, browser connectivity and daily limit controls. */
 @Component({
@@ -106,6 +106,11 @@ import { remainingSeconds, usageKey, usageRows } from '../core/usage-view';
             <div class="line item small">
               <strong
                 >{{ label(row.key) }}
+                @if (row.key === 'group:douyin' && (row.min || row.sec)) {
+                  <span class="muted" style="display:block;font-weight:400;margin-top:4px">{{
+                    breakdown()
+                  }}</span>
+                }
                 @if (row.limit) {
                   <progress
                     [attr.aria-label]="label(row.key)"
@@ -333,6 +338,16 @@ export class UsagePanelComponent implements OnInit, OnDestroy {
   readonly rows = computed(() => {
     const d = this.data();
     return d ? usageRows(d) : [];
+  });
+  readonly breakdown = computed(() => {
+    const { app, web, remote } = douyinBreakdown(this.data()?.usedMs ?? {});
+    const duration = (ms: number) =>
+      this.t('usage.time', {
+        min: String(Math.floor(ms / 60000)),
+        sec: String(Math.floor(ms / 1000) % 60),
+      });
+    const local = this.t('usage.split', { app: duration(app), web: duration(web) });
+    return remote ? local + ' · ' + this.t('usage.remoteTime', { time: duration(remote) }) : local;
   });
   readonly expanded = signal(false);
   readonly compact = computed(() => {

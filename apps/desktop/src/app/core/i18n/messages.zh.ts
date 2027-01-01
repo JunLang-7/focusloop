@@ -533,6 +533,8 @@ export const zh: Record<MessageKey, string> = {
   'usage.remove': '移除限额',
   'usage.invalid': '请输入可执行文件名（.exe）或主机名，分钟数须为 1 至 1440 的整数。',
   'usage.failed': '更改失败，请重试。',
+  'usage.split': '本机客户端 {app} · 网页 {web}',
+  'usage.remoteTime': '其他设备 {time}',
   'usage.time': '{min} 分 {sec} 秒',
   'usage.limit': '{min} 分钟',
   'usage.free': '未设限额',

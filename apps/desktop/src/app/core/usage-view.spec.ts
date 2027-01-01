@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { remainingSeconds, usageKey, usageRows } from './usage-view';
+import { douyinBreakdown, remainingSeconds, usageKey, usageRows } from './usage-view';
 
 describe('daily usage', () => {
   it('ranks exact durations and rounds remaining time up to the next second', () => {
@@ -58,4 +58,21 @@ describe('daily usage', () => {
     ]);
     expect(rows.find((r) => r.key === 'group:douyin')?.min).toBe(0);
   });
+});
+
+it('keeps browser totals out of the Douyin split and leaves peer time unattributed', () => {
+  const used = {
+    'app:douyin.exe': 35000,
+    'site:douyin.com': 25000,
+    'app:chrome.exe': 80000,
+    'group:browsers': 80000,
+    'group:douyin': 60000,
+  };
+  expect(douyinBreakdown(used)).toEqual({ app: 35000, web: 25000, remote: 0 });
+  expect(douyinBreakdown({ ...used, 'group:douyin': 91000 })).toEqual({
+    app: 35000,
+    web: 25000,
+    remote: 31000,
+  });
+  expect(douyinBreakdown({ 'group:douyin': 30000 })).toEqual({ app: 0, web: 0, remote: 30000 });
 });
