@@ -14,9 +14,10 @@ it.each(['zh-CN', 'en-US'])(
       ]),
     );
     const request = vi.fn();
+    const set = vi.fn();
     vi.stubGlobal('chrome', {
       i18n: { getUILanguage: () => locale },
-      storage: { local: { get: async () => ({}) } },
+      storage: { local: { set, get: async () => ({}) } },
       runtime: { sendMessage: async () => ({}) },
       permissions: { request },
     });
@@ -32,6 +33,15 @@ it.each(['zh-CN', 'en-US'])(
     );
     if (locale === 'zh-CN') expect(nodes.get('notice')?.textContent).toContain('请提前保存');
     expect(request).not.toHaveBeenCalled();
+    Object.assign(nodes.get('usage')!, { checked: true });
+    Object.assign(nodes.get('token')!, { value: 'a'.repeat(20) });
+    for (const value of ['1023', '65536', '47615.5', '']) {
+      Object.assign(nodes.get('port')!, { value });
+      nodes.get('save')!.addEventListener.mock.calls[0]![1]();
+      expect(request).not.toHaveBeenCalled();
+      expect(set).not.toHaveBeenCalled();
+      expect(nodes.get('feedback')?.textContent).toContain('1024');
+    }
     expect(html).toContain('type="password"');
   },
 );

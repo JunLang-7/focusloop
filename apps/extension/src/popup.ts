@@ -75,11 +75,18 @@ async function save(): Promise<void> {
   const port = Number(element<HTMLInputElement>('port').value);
   const token = element<HTMLInputElement>('token').value.trim();
   const requested = element<HTMLInputElement>('usage').checked;
+  const validPort = Number.isInteger(port) && port >= 1024 && port <= 65535;
+  if (requested && !validPort) {
+    element('feedback').textContent = zh
+      ? '请输入 1024 到 65535 之间的整数端口。'
+      : 'Enter a whole port number from 1024 to 65535.';
+    return;
+  }
   const usage =
     requested && token.length >= 16 && (await chrome.permissions.request(usagePermissions));
   await chrome.storage.local.set({
     [SETTINGS_KEY]: {
-      port: Number.isFinite(port) && port > 0 && port < 65536 ? port : 47615,
+      port: validPort ? port : ((await loadSettings()).port ?? 47615),
       token,
       usage,
       enabled: token.length >= 16,
