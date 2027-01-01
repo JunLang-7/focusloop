@@ -224,7 +224,7 @@ async function bootstrap(): Promise<void> {
     return window;
   };
 
-  await openMainWindow();
+  const firstWindow = await openMainWindow();
 
   /*
    * The app's own source of distraction, on top of the extension's (#254).
@@ -234,6 +234,7 @@ async function bootstrap(): Promise<void> {
    */
   const sensor: DistractionSensor = distractionSensorEnabled()
     ? startDistractionSensor(router, {
+        initiallyFocused: !firstWindow.isDestroyed() && firstWindow.isFocused(),
         now: () => new Date().toISOString(),
         idleSeconds: systemIdleSeconds,
       })
