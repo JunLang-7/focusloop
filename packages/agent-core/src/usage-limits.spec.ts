@@ -92,3 +92,17 @@ it('combines app and web activity without lookalikes, idle or invalid intervals'
     reached: false,
   });
 });
+
+it.each([
+  'textinputhost',
+  'sechealthui',
+  'credentialuibroker',
+  'runtimebroker',
+  'osk',
+  'magnify',
+  'narrator',
+  'utilman',
+])('keeps Windows helper %s available after the budget expires', (name) => {
+  const key = 'app:' + name + '.exe';
+  expect(limitedApp({ enabled: true, limits: { [key]: 1 } }, { [key]: 60000 }, name)).toBe(false);
+});

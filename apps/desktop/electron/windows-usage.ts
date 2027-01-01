@@ -48,6 +48,7 @@ public static class UsageWindow {
       if (p.SessionId == 0 || !IsProcessCritical(p.Handle, out critical) || critical) return null;
       name = p.ProcessName.ToLowerInvariant();
       switch (name) {
+        case "osk": case "magnify": case "narrator": case "utilman":
         case "explorer": case "dwm": case "winlogon": case "logonui": case "lockapp":
         case "sihost": case "shellexperiencehost": case "startmenuexperiencehost":
         case "searchhost": case "searchapp": case "textinputhost": case "taskmgr":
