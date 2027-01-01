@@ -1,4 +1,5 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { _electron as electron, expect, test, type Page } from '@playwright/test';
@@ -425,7 +426,7 @@ test('the bottom slot carries the return card and nothing else, and the step cle
     await taskIsUnobstructed(page);
   } finally {
     await closeElectronApp(app);
-    rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+    await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
 });
 
@@ -473,6 +474,6 @@ test('other routes keep the modal resume card, trap and all', async () => {
     await closeElectronApp(app);
     // The same patience the first test's cleanup keeps: Windows holds the profile open for a moment
     // after the window closes, and a plain `rmSync` there is an EPERM that fails a passing test.
-    rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+    await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
 });

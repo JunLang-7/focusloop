@@ -1,4 +1,5 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test';
@@ -273,7 +274,7 @@ test('the home page starts a session, browses courses, and takes material in', a
     await expect(currentCard.locator('h2')).toHaveText(secondTitle);
   } finally {
     for (const app of launched) await closeElectronApp(app);
-    rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+    await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
 });
 
@@ -313,6 +314,6 @@ test('the daily check-in records how the day feels, and the choice survives a re
     await expect(page.getByTestId('mood-note')).toHaveValue('focused but tired');
   } finally {
     await closeElectronApp(app);
-    rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+    await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
 });
