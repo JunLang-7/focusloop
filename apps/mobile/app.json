@@ -4,6 +4,7 @@
     "slug": "focusloop",
     "platforms": ["ios", "android"],
     "version": "0.1.0",
+    "userInterfaceStyle": "automatic",
     "icon": "../desktop/resources/icon.png",
     "ios": {
       "bundleIdentifier": "dev.focusloop.mobile",
