@@ -1,3 +1,5 @@
+import type { StudyPreview } from '@focusloop/shared-types';
+import { planCourse } from './study-plan';
 import { createHash, randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { isAdaptiveTaskDraft, type AdaptiveTaskDraft } from '@focusloop/shared-types';
@@ -359,7 +361,8 @@ export class FocusLoopEngine {
     const copy = this.copy().task;
     for (const material of this.store.listMaterials()) {
       const generated = generateCourse(material, { copy });
-      if (this.store.getCourse(generated.course.id) === null) continue;
+      const saved = this.store.getCourse(generated.course.id);
+      if (!saved || saved.microTasks[0]?.id.startsWith(saved.id + '-plan-')) continue;
       this.store.saveCourse(generated.course, { source: 'imported', materialId: material.id });
     }
   }
@@ -375,6 +378,8 @@ export class FocusLoopEngine {
    */
   discardTransientData(): void {
     this.pendingShrink = null;
+    this.pendingPlan = undefined;
+    this.planGeneration++;
     this.transcript.clear();
   }
 
@@ -509,15 +514,42 @@ export class FocusLoopEngine {
     return null;
   }
 
-  importMaterial(fileName: string, content: string): ImportMaterialResponse {
+  private pendingPlan: { token: string; hash: string; course: Course } | undefined;
+  private planGeneration = 0;
+  async planMaterial(fileName: string, content: string, online: boolean): Promise<StudyPreview> {
+    const generation = ++this.planGeneration;
+    const { document } = parseMaterial({ fileName, content, now: this.clock() });
+    const base = generateCourse(document, { copy: this.copy().task }).course;
+    const existing = this.store.getCourse(base.id);
+    const plan = existing
+      ? { course: existing, mode: 'existing' as const, partial: false }
+      : await planCourse(
+          document,
+          base,
+          this.getSettings().locale === 'zh',
+          this.providers.primary,
+          online,
+        );
+    const token = randomUUID();
+    if (generation === this.planGeneration)
+      this.pendingPlan = { token, hash: document.contentHash, course: plan.course };
+    return { ...plan, token };
+  }
+
+  importMaterial(fileName: string, content: string, planToken?: string): ImportMaterialResponse {
     const now = this.clock();
     const { document, warnings } = parseMaterial({ fileName, content, now });
 
+    const draft = planToken ? this.pendingPlan : null;
+    if (planToken && (!draft || draft.token !== planToken || draft.hash !== document.contentHash))
+      throw Error('Study preview expired');
     const existing = this.store.getMaterialByHash(document.contentHash);
     const material: MaterialDocument = existing ?? document;
     if (existing === null) this.store.saveMaterial(material);
 
-    const generated = generateCourse(material, { copy: this.copy().task });
+    const generated = draft
+      ? { course: draft.course, warnings: [] }
+      : generateCourse(material, { copy: this.copy().task });
     const courseExists = this.store.getCourse(generated.course.id) !== null;
     if (!courseExists) {
       this.store.saveCourse(generated.course, { source: 'imported', materialId: material.id });

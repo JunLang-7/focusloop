@@ -115,90 +115,96 @@ import { reflectionView } from '../core/reflection-view';
     </section>
 
     @if (summary(); as value) {
-      <section>
-        <h2 class="section-title">{{ t('more.outcomes') }}</h2>
-        <div class="card">
-          @if (outcomeRows().length === 0) {
-            <p class="muted small">{{ t('more.outcomes.none') }}</p>
-          } @else {
-            <!--
+      @if (outcomeRows().length) {
+        <section>
+          <h2 class="section-title">{{ t('more.outcomes') }}</h2>
+          <div class="card">
+            @if (outcomeRows().length === 0) {
+              <p class="muted small">{{ t('more.outcomes.none') }}</p>
+            } @else {
+              <!--
               #22: this was a five-column table for at most eight rows of small integers, which made the
               reader do the comparison in their head. One row per action, as a bar: the question is "which
               of these helped", and a bar answers it at a glance. The counts stay as text beside it, so
               nothing the table carried is lost.
             -->
-            <div class="bars" data-testid="outcome-rows">
-              @for (row of outcomeRows(); track row.action) {
-                <div class="bar" data-testid="outcome-row">
-                  <div class="bar__head">
-                    <span class="bar__name">{{ actionLabel(row.action) }}</span>
-                    <span class="muted small" data-testid="outcome-share">
-                      {{ outcomeShare(row) }}
-                    </span>
-                  </div>
-                  <div
-                    class="bar__track"
-                    role="progressbar"
-                    [attr.aria-label]="
-                      t('more.outcomes.shareAria', { action: actionLabel(row.action) })
-                    "
-                    [attr.aria-valuenow]="acceptedPercent(row)"
-                    [attr.aria-valuetext]="outcomeValueText(row)"
-                    aria-valuemin="0"
-                    aria-valuemax="100"
-                  >
-                    <span class="bar__fill" [style.width.%]="acceptedPercent(row)"></span>
-                  </div>
-                  <!--
+              <div class="bars" data-testid="outcome-rows">
+                @for (row of outcomeRows(); track row.action) {
+                  <div class="bar" data-testid="outcome-row">
+                    <div class="bar__head">
+                      <span class="bar__name">{{ actionLabel(row.action) }}</span>
+                      <span class="muted small" data-testid="outcome-share">
+                        {{ outcomeShare(row) }}
+                      </span>
+                    </div>
+                    <div
+                      class="bar__track"
+                      role="progressbar"
+                      [attr.aria-label]="
+                        t('more.outcomes.shareAria', { action: actionLabel(row.action) })
+                      "
+                      [attr.aria-valuenow]="acceptedPercent(row)"
+                      [attr.aria-valuetext]="outcomeValueText(row)"
+                      aria-valuemin="0"
+                      aria-valuemax="100"
+                    >
+                      <span class="bar__fill" [style.width.%]="acceptedPercent(row)"></span>
+                    </div>
+                    <!--
                     The sample size is written out, not implied. A row with one card otherwise reads as a
                     100% success rate, and the difference between "always" and "once" is the whole point of
                     these numbers.
                   -->
-                  <p class="muted small bar__counts" data-testid="outcome-counts">
-                    {{ outcomeCounts(row) }}
-                  </p>
-                </div>
-              }
-            </div>
-          }
-        </div>
-      </section>
-
-      <section>
-        <h2 class="section-title">{{ t('more.rescues') }}</h2>
-        <div class="card">
-          @if (rescueRows().length === 0) {
-            <p class="muted small">{{ t('more.rescues.none') }}</p>
-          } @else {
-            <!--
+                    <p class="muted small bar__counts" data-testid="outcome-counts">
+                      {{ outcomeCounts(row) }}
+                    </p>
+                  </div>
+                }
+              </div>
+            }
+          </div>
+        </section>
+      }
+      @if (rescueRows().length) {
+        <section>
+          <h2 class="section-title">{{ t('more.rescues') }}</h2>
+          <div class="card">
+            @if (rescueRows().length === 0) {
+              <p class="muted small">{{ t('more.rescues.none') }}</p>
+            } @else {
+              <!--
               Only rescues the learner took up: a dismissed card tried nothing, so it has no result. The
               rate leaves out the ones still inside their window, and the sample is written out for the
               same reason the intervention bars do it.
             -->
-            <div class="bars" data-testid="rescue-rows">
-              @for (row of rescueRows(); track row.action) {
-                <div class="bar" data-testid="rescue-row" [attr.data-action]="row.action">
-                  <div class="bar__head">
-                    <span class="bar__name">{{ actionLabel(row.action) }}</span>
-                    <span class="muted small" data-testid="rescue-rate">{{ rescueRate(row) }}</span>
+              <div class="bars" data-testid="rescue-rows">
+                @for (row of rescueRows(); track row.action) {
+                  <div class="bar" data-testid="rescue-row" [attr.data-action]="row.action">
+                    <div class="bar__head">
+                      <span class="bar__name">{{ actionLabel(row.action) }}</span>
+                      <span class="muted small" data-testid="rescue-rate">{{
+                        rescueRate(row)
+                      }}</span>
+                    </div>
+                    <p class="muted small bar__counts" data-testid="rescue-counts">
+                      {{ rescueCounts(row) }}
+                    </p>
                   </div>
-                  <p class="muted small bar__counts" data-testid="rescue-counts">
-                    {{ rescueCounts(row) }}
-                  </p>
-                </div>
-              }
-            </div>
-          }
-        </div>
-      </section>
+                }
+              </div>
+            }
+          </div>
+        </section>
+      }
     }
-
-    <section>
-      <h2 class="section-title">{{ t('more.bridge') }}</h2>
-      <div class="card">
-        @if (bridge(); as info) {
-          @if (info.running) {
-            <!--
+    <details data-testid="more-reports">
+      <summary style="cursor:pointer;padding:16px 0">{{ t('study.details') }}</summary>
+      <section>
+        <h2 class="section-title">{{ t('more.bridge') }}</h2>
+        <div class="card">
+          @if (bridge(); as info) {
+            @if (info.running) {
+              <!--
               #135: the socket address, the protocol version, the connection count and the token are
               behind a deliberate request. Nothing from the machinery is rendered until the learner
               asks for it - and asking has to be possible, because connecting the extension needs
@@ -207,105 +213,106 @@ import { reflectionView } from '../core/reflection-view';
               reader is told the content appeared and where, and the button does not move out from
               under the pointer that just clicked it.
             -->
-            <button
-              type="button"
-              class="btn btn--small"
-              data-testid="bridge-reveal"
-              aria-controls="bridge-details"
-              [attr.aria-expanded]="bridgeRevealed()"
-              (click)="toggleBridge()"
-            >
-              {{ t(bridgeRevealed() ? 'more.bridge.hide' : 'more.bridge.reveal') }}
-            </button>
-            @if (bridgeRevealed()) {
-              <div id="bridge-details">
-                <p class="muted small">{{ bridgeListening(info) }}</p>
-                <p class="muted small">{{ t('more.bridge.hint') }}</p>
-                <pre class="token" data-testid="bridge-token">{{ info.token }}</pre>
-              </div>
+              <button
+                type="button"
+                class="btn btn--small"
+                data-testid="bridge-reveal"
+                aria-controls="bridge-details"
+                [attr.aria-expanded]="bridgeRevealed()"
+                (click)="toggleBridge()"
+              >
+                {{ t(bridgeRevealed() ? 'more.bridge.hide' : 'more.bridge.reveal') }}
+              </button>
+              @if (bridgeRevealed()) {
+                <div id="bridge-details">
+                  <p class="muted small">{{ bridgeListening(info) }}</p>
+                  <p class="muted small">{{ t('more.bridge.hint') }}</p>
+                  <pre class="token" data-testid="bridge-token">{{ info.token }}</pre>
+                </div>
+              }
+            } @else {
+              <p class="muted small" data-testid="bridge-stopped">{{ t('more.bridge.stopped') }}</p>
             }
           } @else {
-            <p class="muted small" data-testid="bridge-stopped">{{ t('more.bridge.stopped') }}</p>
+            <p class="muted small" data-testid="bridge-unavailable">
+              {{ t('more.bridge.unavailable') }}
+            </p>
           }
-        } @else {
-          <p class="muted small" data-testid="bridge-unavailable">
-            {{ t('more.bridge.unavailable') }}
-          </p>
-        }
-      </div>
-    </section>
+        </div>
+      </section>
 
-    <section data-testid="presence-section">
-      <h2 class="section-title">{{ t('more.presence.title') }}</h2>
-      <!--
+      <section data-testid="presence-section">
+        <h2 class="section-title">{{ t('more.presence.title') }}</h2>
+        <!--
         The companion mode's own instrument, in one place and not on the dashboard: it answers
         "did the app need to be seen" rather than "was the studying good", and those are different
         questions. The dashboard keeps the second; this panel is for whoever wants to check the first.
       -->
-      <p class="muted small">{{ t('more.presence.hint') }}</p>
-      @if (presence(); as log) {
-        <ul class="data-rows" data-testid="presence-rows">
-          <li data-testid="presence-sessions">
-            <strong>{{ t('more.presence.sessions') }}</strong>
-            <span>{{ log.sessions.length }}</span>
-          </li>
-          <li data-testid="presence-foreground">
-            <strong>{{ t('more.presence.foreground') }}</strong>
-            <span>{{ foregroundLabel(log) }}</span>
-            <span class="muted small">{{ t('more.presence.foregroundHint') }}</span>
-          </li>
-          <li data-testid="presence-notifications">
-            <strong>{{ t('more.presence.notifications') }}</strong>
-            <span>{{ log.shown }} / {{ log.clicked }}</span>
-            <span class="muted small">{{ t('more.presence.notificationsHint') }}</span>
-          </li>
-          <li data-testid="presence-shortcut">
-            <strong>{{ t('more.presence.shortcut') }}</strong>
-            <span>{{ shortcutLabel() }}</span>
-            <span class="muted small">
-              {{ t(registrationStatus(log)) }}
-            </span>
-          </li>
-        </ul>
-      } @else {
-        <p class="muted small" data-testid="presence-unavailable">
-          {{ t('more.presence.unavailable') }}
-        </p>
-      }
-    </section>
+        <p class="muted small">{{ t('more.presence.hint') }}</p>
+        @if (presence(); as log) {
+          <ul class="data-rows" data-testid="presence-rows">
+            <li data-testid="presence-sessions">
+              <strong>{{ t('more.presence.sessions') }}</strong>
+              <span>{{ log.sessions.length }}</span>
+            </li>
+            <li data-testid="presence-foreground">
+              <strong>{{ t('more.presence.foreground') }}</strong>
+              <span>{{ foregroundLabel(log) }}</span>
+              <span class="muted small">{{ t('more.presence.foregroundHint') }}</span>
+            </li>
+            <li data-testid="presence-notifications">
+              <strong>{{ t('more.presence.notifications') }}</strong>
+              <span>{{ log.shown }} / {{ log.clicked }}</span>
+              <span class="muted small">{{ t('more.presence.notificationsHint') }}</span>
+            </li>
+            <li data-testid="presence-shortcut">
+              <strong>{{ t('more.presence.shortcut') }}</strong>
+              <span>{{ shortcutLabel() }}</span>
+              <span class="muted small">
+                {{ t(registrationStatus(log)) }}
+              </span>
+            </li>
+          </ul>
+        } @else {
+          <p class="muted small" data-testid="presence-unavailable">
+            {{ t('more.presence.unavailable') }}
+          </p>
+        }
+      </section>
 
-    <section>
-      <h2 class="section-title">{{ t('more.events') }}</h2>
-      <ul class="timeline">
-        @for (group of eventGroups(); track group.id) {
-          <li data-testid="timeline-row">
-            <span class="muted small timeline__at">{{ timeLabel(group) }}</span>
-            <!--
+      <section>
+        <h2 class="section-title">{{ t('more.events') }}</h2>
+        <ul class="timeline">
+          @for (group of eventGroups(); track group.id) {
+            <li data-testid="timeline-row">
+              <span class="muted small timeline__at">{{ timeLabel(group) }}</span>
+              <!--
               #8: the row reads as history, not as the event log. EVENT_TYPE_KEYS and EVENT_SOURCE_KEYS
               are exhaustive over the closed vocabularies, so the wording exists in both languages by
               construction - and the exact name stays on the title attribute, because the audit detail is
               the reason this list is worth keeping.
             -->
-            <strong [attr.title]="group.type">{{ eventTypeLabel(group.type) }}</strong>
-            @if (group.count > 1) {
-              <!--
+              <strong [attr.title]="group.type">{{ eventTypeLabel(group.type) }}</strong>
+              @if (group.count > 1) {
+                <!--
                 The multiplication sign is the shorthand; the accessible name is the
                 spoken form. The count is the reason this row exists, so it must not be
                 visual-only.
               -->
-              <span class="timeline__count muted" [attr.aria-label]="timesLabel(group.count)">
-                ×{{ group.count }}
-              </span>
-            }
-            <span class="muted small timeline__source" [attr.title]="group.source">{{
-              eventSourceLabel(group.source)
-            }}</span>
-          </li>
-        } @empty {
-          <li class="muted">{{ t('more.events.none') }}</li>
-        }
-      </ul>
-    </section>
+                <span class="timeline__count muted" [attr.aria-label]="timesLabel(group.count)">
+                  ×{{ group.count }}
+                </span>
+              }
+              <span class="muted small timeline__source" [attr.title]="group.source">{{
+                eventSourceLabel(group.source)
+              }}</span>
+            </li>
+          } @empty {
+            <li class="muted">{{ t('more.events.none') }}</li>
+          }
+        </ul>
+      </section>
+    </details>
   `,
 })
 export class MorePage {

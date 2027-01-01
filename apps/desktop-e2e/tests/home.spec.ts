@@ -276,7 +276,9 @@ test('the home page starts a session, browses courses, and takes material in', a
       mimeType: 'text/plain',
       buffer: Buffer.from('# Outline\n\nSome text.\n'),
     });
-    await expect(notice).toHaveText('Choose a PDF, DOCX, image, text or Markdown file.');
+    await expect(notice).toHaveText(
+      'Choose a PowerPoint, Excel, PDF, DOCX, image, text or Markdown file.',
+    );
 
     await page.getByTestId('import-pick-file').setInputFiles({
       name: 'huge.md',
@@ -387,7 +389,9 @@ test('the home page starts a session, browses courses, and takes material in', a
     const refusedDrop = await dragOf('outline.rst', '# Outline\n\nSome text.\n');
     await zone.dispatchEvent('dragover', { dataTransfer: refusedDrop });
     await zone.dispatchEvent('drop', { dataTransfer: refusedDrop });
-    await expect(notice).toHaveText('Choose a PDF, DOCX, image, text or Markdown file.');
+    await expect(notice).toHaveText(
+      'Choose a PowerPoint, Excel, PDF, DOCX, image, text or Markdown file.',
+    );
     await expect(name).toHaveValue('dropped.md');
 
     /*
@@ -407,7 +411,7 @@ test('the home page starts a session, browses courses, and takes material in', a
     await expect(currentCard.locator('h2')).toHaveText(secondTitle);
   } finally {
     for (const app of launched) await closeElectronApp(app);
-    rmSync(profile, { recursive: true, force: true });
+    rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
   }
 });
 

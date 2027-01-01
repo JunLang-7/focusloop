@@ -1,3 +1,4 @@
+import type { StudyPreview } from '@focusloop/shared-types';
 import { Component, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { FlightComponent } from '../components/flight.component';
@@ -118,6 +119,32 @@ type ImportProblem = 'missing' | 'format' | 'empty-text';
         }
       }
     `,
+    `
+      .plan-preview {
+        margin: 16px 0;
+        padding: 18px 20px;
+        background: var(--bg);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        overflow-wrap: anywhere;
+      }
+      .plan-preview h3 {
+        margin: 6px 0;
+      }
+      .plan-preview summary {
+        cursor: pointer;
+        color: var(--accent);
+        padding: 8px 0;
+      }
+      .plan-preview .btn--primary {
+        display: block;
+        margin-top: 14px;
+      }
+      .plan-preview p {
+        line-height: 1.6;
+        margin: 6px 0;
+      }
+    `,
   ],
   template: `
     <section
@@ -234,6 +261,18 @@ type ImportProblem = 'missing' | 'format' | 'empty-text';
           test — needs to find. Keeping the real input in the tree, stretched across the zone and made
           transparent, is also what makes the zone reachable from the keyboard.
         -->
+        @if (onlineAvailable()) {
+          <label class="small"
+            ><input
+              type="checkbox"
+              data-testid="auto-analysis"
+              [checked]="autoAi()"
+              (change)="setAutoAi($event)"
+            />
+            {{ t('study.auto') }}</label
+          >
+          <p class="small muted">{{ t('study.privacy') }}</p>
+        }
         <div
           class="dropzone"
           [class.is-dragging]="dragging()"
@@ -285,6 +324,65 @@ type ImportProblem = 'missing' | 'format' | 'empty-text';
           <p class="dropzone__notice" data-testid="import-pick-notice">{{ notice }}</p>
         }
 
+        @if (planning()) {
+          <p role="status">{{ t('study.working') }}</p>
+        }
+        @if (plan(); as preview) {
+          <section class="plan-preview" data-testid="study-preview">
+            <p class="eyebrow">{{ t(modeKeys[preview.mode]) }}</p>
+            <h3>{{ preview.course.title }}</h3>
+            <p class="small">
+              {{
+                t('study.counts', {
+                  minutes: totalMinutes().toString(),
+                  tasks: preview.course.microTasks.length.toString(),
+                  questions: preview.course.quizzes.length.toString(),
+                })
+              }}
+            </p>
+            @if (preview.partial) {
+              <p class="small">{{ t('study.partial') }}</p>
+            }
+            @for (point of preview.course.concepts.slice(0, 3); track point.id) {
+              <p class="small">· {{ point.summary }}</p>
+            }
+            <details>
+              <summary>{{ t('study.steps') }}</summary>
+              <ol>
+                @for (step of preview.course.microTasks; track step.id) {
+                  <li>
+                    <strong>{{ step.title }}</strong> ·
+                    {{ t('course.minutes', { minutes: step.estimatedMinutes.toString() }) }}
+                    <p class="small">{{ step.instructions }}</p>
+                  </li>
+                }
+              </ol>
+              @for (q of preview.course.quizzes; track q.id) {
+                <p class="small">{{ q.question }}</p>
+              }
+            </details>
+            @if (onlineAvailable() && preview.mode !== 'ai' && preview.mode !== 'existing') {
+              <button
+                class="btn btn--small"
+                [disabled]="planning() || saving()"
+                (click)="prepare(true)"
+              >
+                {{ t('study.ai') }}
+              </button>
+            }
+            @if (snapshot()) {
+              <p class="small muted">{{ t('study.switch') }}</p>
+            }
+            <button
+              class="btn btn--primary"
+              data-testid="plan-start"
+              [disabled]="!canImport() || !preview.course.microTasks.length"
+              (click)="importMaterial(true)"
+            >
+              {{ t('study.start') }}
+            </button>
+          </section>
+        }
         <details class="paste-fallback">
           <summary>{{ t('home.import.pasteSummary') }}</summary>
           <label class="field">
@@ -323,12 +421,12 @@ type ImportProblem = 'missing' | 'format' | 'empty-text';
         <div class="row">
           <button
             type="button"
-            class="btn"
+            class="btn btn--ghost"
             data-testid="import-submit"
             [disabled]="!canImport()"
             (click)="importMaterial()"
           >
-            {{ t('home.import.action') }}
+            {{ t(plan() ? 'study.save' : 'home.import.action') }}
           </button>
           @if (reading()) {
             <span role="status">{{ t('home.import.reading') }}</span>
@@ -378,8 +476,51 @@ export class HomePage {
     if (!isImportableFileName(this.fileName())) return 'format';
     return this.content().trim().length === 0 ? 'empty-text' : null;
   });
+  protected readonly plan = signal<StudyPreview | null>(null);
+  protected readonly autoAi = signal(false);
+  protected setAutoAi(event: Event) {
+    this.autoAi.set((event.target as HTMLInputElement).checked);
+    if (this.plan() && this.plan()?.mode !== 'existing') void this.prepare(this.autoAi());
+  }
+  protected readonly planning = signal(false);
+  protected readonly saving = signal(false);
+  protected readonly onlineAvailable = computed(() => this.state.model()?.offline === false);
+  protected readonly modeKeys = {
+    local: 'study.local',
+    ai: 'study.ready',
+    fallback: 'study.fallback',
+    existing: 'study.existing',
+  } as const;
+  protected readonly totalMinutes = computed(
+    () => this.plan()?.course.microTasks.reduce((sum, v) => sum + v.estimatedMinutes, 0) ?? 0,
+  );
+  private generation = 0;
+  private invalidatePlan() {
+    this.generation++;
+    this.plan.set(null);
+    this.planning.set(false);
+  }
+  protected async prepare(online = false) {
+    if (!window.focusloop.planMaterial || !this.content().trim()) return;
+    const id = ++this.generation;
+    this.planning.set(true);
+    try {
+      const preview = await window.focusloop.planMaterial({
+        fileName: this.fileName(),
+        content: this.content(),
+        online,
+      });
+      if (id === this.generation) this.plan.set(preview);
+    } catch {
+      if (id === this.generation) this.pickNotice.set(this.t('study.failed'));
+    } finally {
+      if (id === this.generation) this.planning.set(false);
+    }
+  }
   protected readonly reading = signal(false);
-  protected readonly canImport = computed(() => !this.reading() && this.importProblem() === null);
+  protected readonly canImport = computed(
+    () => !this.reading() && !this.planning() && !this.saving() && this.importProblem() === null,
+  );
   protected readonly PROBLEM_KEYS: Record<ImportProblem, MessageKey> = {
     missing: 'home.import.needFileName',
     format: 'home.import.needFormat',
@@ -397,7 +538,7 @@ export class HomePage {
   protected readonly picked = signal<{ name: string; size: string } | null>(null);
   /** The formats the chooser offers, and the size it accepts. Both stated on the zone itself. */
   protected readonly ACCEPTED_TYPES =
-    '.pdf,.docx,.png,.jpg,.jpeg,.webp,.bmp,.tif,.tiff,.txt,.text,.md,.markdown,.mdx,text/plain,text/markdown';
+    '.ppt,.pptx,.xls,.xlsx,.pdf,.docx,.png,.jpg,.jpeg,.webp,.bmp,.tif,.tiff,.txt,.text,.md,.markdown,.mdx,text/plain,text/markdown';
   protected readonly fileLimit = describeLimit(MATERIAL_FILE_MAX_BYTES);
 
   protected currentMeta(completed: number, total: number): string {
@@ -418,12 +559,14 @@ export class HomePage {
   }
 
   protected onFileName(event: Event): void {
+    this.invalidatePlan();
     this.readId++;
     this.reading.set(false);
     this.fileName.set((event.target as HTMLInputElement).value);
   }
 
   protected onContent(event: Event): void {
+    this.invalidatePlan();
     this.readId++;
     this.reading.set(false);
     this.content.set((event.target as HTMLTextAreaElement).value);
@@ -431,11 +574,12 @@ export class HomePage {
 
   private readId = 0;
   private async readMaterial(file: File): Promise<void> {
+    if (this.saving()) return;
     const id = ++this.readId;
     this.reading.set(true);
     this.pickNotice.set(null);
     try {
-      if (!/\.(pdf|docx|png|jpe?g|webp|bmp|tiff?)$/i.test(file.name)) {
+      if (!/\.(pptx?|xlsx?|pdf|docx|png|jpe?g|webp|bmp|tiff?)$/i.test(file.name)) {
         const result = await readImportFile(file);
         if (id === this.readId) this.applyPickedFile(result, file.size);
         return;
@@ -524,9 +668,11 @@ export class HomePage {
    * the one thing here that can be worth keeping.
    */
   protected clearPicked(): void {
+    this.invalidatePlan();
     this.readId++;
     this.reading.set(false);
     this.picked.set(null);
+    this.fileName.set('notes.md');
     this.content.set('');
     this.pickNotice.set(null);
     this.importSummary.set(null);
@@ -538,8 +684,10 @@ export class HomePage {
    */
   private applyPickedFile(result: ImportFileOutcome, sizeBytes: number): void {
     if (result.outcome === 'picked') {
+      this.invalidatePlan();
       this.fileName.set(result.fileName);
       this.content.set(result.content);
+      void this.prepare(this.onlineAvailable() && this.autoAi());
       this.picked.set({ name: result.fileName, size: describeBytes(sizeBytes) });
       this.importSummary.set(null);
       this.pickNotice.set(null);
@@ -578,7 +726,10 @@ export class HomePage {
     void this.state.startSession(courseId).then(() => this.router.navigate(['/focus']));
   }
 
-  protected importMaterial(): void {
+  protected importMaterial(start = false): void {
+    if (!this.canImport()) return;
+    const plan = this.plan();
+    this.saving.set(true);
     /*
      * The last answer goes before the new import is sent.
      *
@@ -588,16 +739,26 @@ export class HomePage {
      * they were its own. Clearing it keeps the line to the one import it describes.
      */
     this.importSummary.set(null);
-    void this.state.importMaterial(this.fileName(), this.content()).then((result) => {
-      this.importSummary.set(
-        result === null
-          ? null
-          : this.t('home.import.result', {
-              title: result.title,
-              concepts: String(result.conceptsCreated),
-              tasks: String(result.microTasksCreated),
-            }),
-      );
-    });
+    void this.state
+      .importMaterial(this.fileName(), this.content(), plan?.token)
+      .then(async (result) => {
+        if (result && start && plan) {
+          await this.state.startSession(plan.course.id);
+          if (this.snapshot()?.session.courseId === plan.course.id)
+            await this.router.navigate(['/focus'], {
+              info: { startPlan: this.snapshot()?.session.id },
+            });
+        }
+        this.importSummary.set(
+          result === null
+            ? null
+            : this.t('home.import.result', {
+                title: result.title,
+                concepts: String(result.conceptsCreated),
+                tasks: String(result.microTasksCreated),
+              }),
+        );
+      })
+      .finally(() => this.saving.set(false));
   }
 }

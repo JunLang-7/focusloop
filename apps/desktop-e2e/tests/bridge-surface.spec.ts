@@ -93,6 +93,7 @@ test('the record screen keeps the bridge behind an explicit request', async () =
     await page.getByTestId('settings-close').click();
 
     // And it stays reachable.
+    await page.getByTestId('more-reports').locator('summary').click();
     const reveal = page.getByTestId('bridge-reveal');
     /*
      * Wait for the running branch, and name what was found instead if it never appears. The renderer

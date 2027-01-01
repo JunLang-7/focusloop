@@ -1,3 +1,4 @@
+import { officeText } from './office-text';
 import { access, copyFile, mkdir, readFile, stat } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import {
@@ -50,8 +51,9 @@ export async function extractAnswerSource(
   study = false,
 ): Promise<AnswerSourceResponse> {
   const name = basename(path);
-  const kind = answerSourceKindOf(name);
-  const method = answerSourceMethodOf(name);
+  const office = study && /\.(xlsx?|pptx?)$/i.exec(name)?.[1]?.toLowerCase();
+  const kind = office ? 'document' : answerSourceKindOf(name);
+  const method = office ? 'text' : answerSourceMethodOf(name);
   if (kind === null || method === null)
     return { source: null, refusal: { reason: 'unsupported', name } };
 
@@ -62,7 +64,9 @@ export async function extractAnswerSource(
 
   let raw: string;
   try {
-    raw = await readText(path, method, deps);
+    raw = office
+      ? await officeText(await (deps.readFileBytes ?? readFile)(path), office)
+      : await readText(path, method, deps);
   } catch {
     return { source: null, refusal: { reason: 'unreadable', name } };
   }

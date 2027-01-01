@@ -22,11 +22,16 @@ const api: FocusLoopApi = {
 
   listCourses: () => ipcRenderer.invoke(IPC_CHANNELS.listCourses, payload.none()),
   getCourse: (courseId) => ipcRenderer.invoke(IPC_CHANNELS.getCourse, payload.courseId(courseId)),
+  planMaterial: (request) =>
+    ipcRenderer.invoke(IPC_CHANNELS.planMaterial, {
+      ...payload.importMaterial(request.fileName, request.content),
+      online: request.online,
+    }),
   importMaterial: (request) =>
-    ipcRenderer.invoke(
-      IPC_CHANNELS.importMaterial,
-      payload.importMaterial(request.fileName, request.content),
-    ),
+    ipcRenderer.invoke(IPC_CHANNELS.importMaterial, {
+      ...payload.importMaterial(request.fileName, request.content),
+      ...(request.planToken ? { planToken: request.planToken } : {}),
+    }),
   listMaterials: () => ipcRenderer.invoke(IPC_CHANNELS.listMaterials, payload.none()),
 
   startSession: (request) =>

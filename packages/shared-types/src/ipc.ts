@@ -60,6 +60,7 @@ export const IPC_CHANNELS = {
   getRuntimeInfo: 'focusloop:app:get-runtime-info',
   listCourses: 'focusloop:course:list',
   getCourse: 'focusloop:course:get',
+  planMaterial: 'focusloop:material:plan',
   importMaterial: 'focusloop:material:import',
   listMaterials: 'focusloop:material:list',
   startSession: 'focusloop:session:start',
@@ -183,7 +184,15 @@ export interface ModelSettings {
  */
 export const MODEL_API_KEY_MAX_LENGTH = 512;
 
+export interface StudyPreview {
+  readonly course: Course;
+  readonly token: string;
+  readonly mode: 'local' | 'ai' | 'fallback' | 'existing';
+  readonly partial: boolean;
+}
 export interface ImportMaterialRequest {
+  readonly planToken?: string;
+
   readonly fileName: string;
   readonly content: string;
 }
@@ -445,6 +454,7 @@ export interface FocusLoopApi {
 
   listCourses(): Promise<readonly Course[]>;
   getCourse(courseId: string): Promise<Course | null>;
+  planMaterial?(request: ImportMaterialRequest & { online: boolean }): Promise<StudyPreview>;
   importMaterial(request: ImportMaterialRequest): Promise<ImportMaterialResponse>;
   /**
    * The parsed documents behind imported courses. Their sections hold the text that was uploaded,

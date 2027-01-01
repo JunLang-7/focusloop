@@ -938,10 +938,18 @@ export class AppStateService {
    * Returns the counts, not a sentence: the renderer owns the wording, and the
    * store has no idea what language the learner reads.
    */
-  async importMaterial(fileName: string, content: string): Promise<MaterialImportResult | null> {
+  async importMaterial(
+    fileName: string,
+    content: string,
+    planToken?: string,
+  ): Promise<MaterialImportResult | null> {
     let result: MaterialImportResult | null = null;
     await this.run(async () => {
-      const imported = await this.api.importMaterial({ fileName, content });
+      const imported = await this.api.importMaterial({
+        fileName,
+        content,
+        ...(planToken ? { planToken } : {}),
+      });
       result = {
         title: imported.title,
         conceptsCreated: imported.conceptsCreated,

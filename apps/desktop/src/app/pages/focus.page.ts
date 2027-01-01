@@ -1533,7 +1533,17 @@ export class FocusPage implements OnDestroy, OnInit {
     void this.router.navigate(['/home']);
   }
 
+  private readonly planEntry = this.router.getCurrentNavigation()?.extras.info as
+    { startPlan?: string } | undefined;
   ngOnInit(): void {
+    const first = this.nextTask();
+    if (
+      first &&
+      this.planEntry?.startPlan &&
+      this.planEntry.startPlan === this.snapshot()?.session.id &&
+      !this.snapshot()?.session.currentTaskId
+    )
+      void this.start(first.id);
     // Recheck the notice overlap after a resize; its measured height stays the same, but the stage room changes.
     window.addEventListener('resize', this.onWindowResize);
   }

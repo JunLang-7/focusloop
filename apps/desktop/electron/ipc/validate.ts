@@ -260,6 +260,8 @@ export function parseImportMaterial(channel: string, value: unknown): ImportMate
   const fileName = asString(channel, record, 'fileName');
   const content = record['content'];
   if (typeof content !== 'string') fail(channel, '"content" must be a string');
+  if (typeof record['planToken'] === 'string')
+    return { fileName, content, planToken: record['planToken'] };
   return { fileName, content };
 }
 

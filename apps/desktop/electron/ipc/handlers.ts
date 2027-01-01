@@ -140,9 +140,18 @@ export function createHandlers(
       handle: () => engine.listMaterials(),
     }),
     defineHandler({
+      channel: IPC_CHANNELS.planMaterial,
+      parse: (channel: string, value: unknown) => ({
+        ...parseImportMaterial(channel, value),
+        online: (value as { online?: boolean }).online === true,
+      }),
+      handle: (request) => engine.planMaterial(request.fileName, request.content, request.online),
+    }),
+    defineHandler({
       channel: IPC_CHANNELS.importMaterial,
       parse: parseImportMaterial,
-      handle: (request) => engine.importMaterial(request.fileName, request.content),
+      handle: (request) =>
+        engine.importMaterial(request.fileName, request.content, request.planToken),
     }),
     defineHandler({
       channel: IPC_CHANNELS.startSession,
