@@ -13,8 +13,10 @@ import {
 } from '@angular/core';
 import type { OnDestroy, OnInit, Signal } from '@angular/core';
 import { Router } from '@angular/router';
+import { FlightComponent } from '../components/flight.component';
 import type { MicroTask, MicroTaskKind, StuckReason } from '@focusloop/shared-types';
 import { STUCK_REASONS, applyTaskOrder } from '@focusloop/shared-types';
+import { JourneyService } from '../core/journey.service';
 import { AppStateService, focusLoopApi } from '../core/app-state.service';
 import { ShrinkPreview } from '../core/shrink-preview';
 import {
@@ -67,13 +69,173 @@ const NOTICE_GAP = 16;
 @Component({
   selector: 'fl-focus',
   standalone: true,
-  imports: [PreparationComponent, TutorPanelComponent, FocusNoticeComponent, AgentPanelComponent],
+  imports: [
+    PreparationComponent,
+    TutorPanelComponent,
+    FocusNoticeComponent,
+    AgentPanelComponent,
+    FlightComponent,
+  ],
+  styles: [
+    `
+      :host(:has(.launch)) {
+        margin-block: auto;
+      }
+      .launch {
+        width: min(100%, 680px);
+        margin: auto;
+        text-align: center;
+        overflow: hidden;
+        border-radius: 26px;
+        background: var(--bg-elevated);
+        border: 1px solid var(--border);
+        box-shadow: 0 18px 55px #223d8210;
+        padding-bottom: 14px;
+      }
+      .launch svg {
+        display: block;
+        width: 100%;
+        height: auto;
+        aspect-ratio: 720 / 170;
+        background: linear-gradient(#c7dfff, #f6f9ff);
+      }
+      .launch h1 {
+        font-size: clamp(24px, 3vw, 32px);
+        margin: 28px 16px 22px;
+      }
+      .launch article {
+        margin: 12px clamp(16px, 4vw, 36px);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 20px;
+        text-align: left;
+        background: var(--bg-soft);
+        padding: 20px 24px;
+        border-radius: 16px;
+        overflow-wrap: anywhere;
+      }
+      .launch h2 {
+        font-size: 18px;
+        margin: 0;
+      }
+      .launch p {
+        font-size: 14px;
+        color: var(--text-muted);
+        margin: 7px 0 0;
+        line-height: 1.5;
+      }
+      .launch .first-step {
+        color: var(--text);
+      }
+      .launch .btn {
+        flex: none;
+        min-height: 44px;
+        padding-inline: 20px;
+        gap: 10px;
+      }
+      .browse {
+        background: none;
+        border: 0;
+        color: var(--accent);
+        cursor: pointer;
+        font: inherit;
+        font-size: 14px;
+        padding: 14px;
+      }
+      .browse:hover {
+        text-decoration: underline;
+      }
+      @media (max-width: 680px) {
+        .launch article {
+          flex-direction: column;
+          align-items: stretch;
+          padding: 16px;
+        }
+      }
+      :host(.journey) {
+        .focus-workspace {
+          isolation: isolate;
+          position: relative;
+        }
+        .focus-workspace:before {
+          content: '';
+          position: absolute;
+          inset: 0;
+          z-index: -1;
+          pointer-events: none;
+          background: radial-gradient(
+            ellipse at 76% 38%,
+            color-mix(in srgb, var(--accent) 10%, transparent),
+            transparent 54%
+          );
+        }
+        .focus-stage__topbar {
+          border-bottom: none;
+        }
+        .focus-stage__identity {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+        }
+        .focus-stage__identity h1 {
+          color: var(--text-muted);
+          font-size: 13px;
+        }
+        .focus-stage__identity fl-flight {
+          flex-shrink: 0;
+        }
+        .focus-progress-strip__fill {
+          background: linear-gradient(90deg, var(--accent-strong), var(--accent));
+        }
+        .focus-clock {
+          border-radius: 50%;
+          background: radial-gradient(circle, var(--bg-elevated) 52%, transparent 70%);
+          box-shadow:
+            0 0 0 8px var(--focus-accent-faint),
+            0 0 0 20px color-mix(in srgb, var(--accent) 3%, transparent);
+        }
+        .focus-task .btn--primary {
+          border-radius: 26px;
+        }
+        .focus-task--ready,
+        .focus-task--complete {
+          border-radius: 24px;
+          background: var(--accent-surface);
+          border: 1px solid var(--border);
+          padding-inline: clamp(18px, 4vw, 48px);
+        }
+        @media (max-width: 1050px) {
+          .focus-stage__identity fl-flight {
+            font-size: 12px;
+            max-width: 220px;
+            --flight-width: 84px;
+            gap: 6px;
+          }
+          .focus-workspace:has(.focus-notice) .focus-progress-strip {
+            display: none;
+          }
+          .focus-workspace:has(.focus-notice) .focus-stage__topbar {
+            min-height: 42px;
+            padding-bottom: 4px;
+          }
+        }
+        @media (max-width: 760px) {
+          .focus-stage__topbar {
+            flex-wrap: wrap;
+            gap: 6px;
+          }
+        }
+      }
+    `,
+  ],
   /*
    * Both of these belong to the document rather than to this element. The plan panel is not a
    * modal, so by the time the learner changes their mind, focus may be anywhere on the page — and a
    * click that lands outside the panel never reaches it at all.
    */
   host: {
+    '[class.journey]': 'journey.enabled()',
     '(document:keydown.escape)': 'onEscape($event)',
     '(document:click)': 'onDocumentClick($event)',
   },
@@ -82,7 +244,14 @@ const NOTICE_GAP = 16;
       <div class="focus-workspace" [attr.data-phase]="phase()" [attr.data-rail]="railAttr()">
         <header class="focus-stage__topbar">
           <div class="focus-stage__identity">
-            <p class="eyebrow">{{ t('focus.eyebrow') }}</p>
+            @if (journey.enabled()) {
+              <fl-flight
+                [mode]="companion()"
+                [progress]="phase() === 'complete' ? 1 : timer().progress"
+              />
+            } @else {
+              <p class="eyebrow">{{ t('focus.eyebrow') }}</p>
+            }
             <h1>{{ current.courseTitle ?? t('focus.untitled') }}</h1>
           </div>
           <div class="focus-stage__actions">
@@ -123,7 +292,7 @@ const NOTICE_GAP = 16;
           unmounts the slot, which is the one thing that can remove the element holding focus without
           putting it anywhere else. Programmatically focusable, never in the tab order.
         -->
-        <main class="focus-stage" #stage tabindex="-1">
+        <div class="focus-stage" #stage tabindex="-1">
           <div class="focus-progress-strip" aria-label="{{ t('focus.progress') }}">
             <span class="focus-progress-strip__item">
               <span class="focus-progress-strip__label">{{ t('focus.progress') }}</span>
@@ -192,8 +361,17 @@ const NOTICE_GAP = 16;
             }
           } @else if (phase() === 'complete') {
             <section class="focus-task focus-task--complete" aria-labelledby="focus-complete-title">
-              <p class="eyebrow">{{ t('focus.completeEyebrow') }}</p>
-              <h2 id="focus-complete-title">{{ t('focus.completedTitle') }}</h2>
+              @if (journey.enabled()) {
+                <span class="eyebrow finish-mark" aria-hidden="true">✓</span>
+              } @else {
+                <p class="eyebrow">{{ t('focus.completeEyebrow') }}</p>
+              }
+              <h2 id="focus-complete-title">
+                {{ t(journey.enabled() ? 'focus.stepDone' : 'focus.completedTitle') }}
+              </h2>
+              @if (journey.enabled() && lastFinished()) {
+                <p class="finish-summary">{{ lastFinished() }}</p>
+              }
               @if (nextTask(); as upcoming) {
                 <p class="focus-task__next-label">{{ t('focus.nextTask') }}</p>
                 <p class="focus-task__next-title" data-testid="task-title">{{ upcoming.title }}</p>
@@ -281,6 +459,42 @@ const NOTICE_GAP = 16;
                         <p class="muted small" data-testid="quiz-explanation">
                           {{ t('focus.quiz.why') }}: {{ result.explanation }}
                         </p>
+                        <details
+                          class="transfer"
+                          data-testid="transfer"
+                          (toggle)="practiceToggle($event)"
+                        >
+                          <summary>{{ t('practice.more') }}</summary>
+                          <p class="small">{{ practiceTopic() }}</p>
+                          <strong aria-live="polite">{{ t(prompts[challenge()]!) }}</strong>
+                          <textarea
+                            rows="3"
+                            [attr.aria-label]="t('practice.response')"
+                            [placeholder]="t('practice.response')"
+                            [value]="drafts()[challenge()] || ''"
+                            (input)="notePractice($event)"
+                          ></textarea>
+                          @if (showGuide()) {
+                            <p class="small" role="status">{{ t(guides[challenge()]!) }}</p>
+                          }
+                          <div class="row">
+                            <button
+                              class="btn btn--small"
+                              [attr.aria-expanded]="showGuide()"
+                              (click)="showGuide.set(!showGuide())"
+                            >
+                              {{ t('practice.review') }}
+                            </button>
+                            <button
+                              class="btn btn--small"
+                              data-testid="next-challenge"
+                              (click)="nextChallenge()"
+                            >
+                              {{ t('practice.next') }}
+                            </button>
+                          </div>
+                          <p class="small muted">{{ t('practice.temp') }}</p>
+                        </details>
                       }
                     } @else {
                       <label class="eyebrow" for="step-answer">
@@ -525,15 +739,24 @@ const NOTICE_GAP = 16;
 
             @if (planOpen()) {
               <div class="focus-plan__panel" id="focus-plan-panel">
+                @if (task(); as active) {
+                  <div class="plan-now">
+                    <span>{{ t('practice.now') }}</span><strong>{{ active.title }}</strong>
+                  </div>
+                }
                 @if (plan().blocks.length === 0) {
-                  <p class="muted">{{ t('focus.allDone') }}</p>
+                  @if (!task()) {
+                    <p class="muted">{{ t('focus.allDone') }}</p>
+                  }
                 } @else {
                   <!--
                     What the column is, said in words: one block per task, the estimate written on the
                     row. The number is read from the row rather than from the block's length, so the
                     line only has to name the two things the learner is looking at.
                   -->
+
                   <p class="focus-plan__legend" data-testid="plan-legend">
+                    {{ t('practice.upcoming', { count: plan().blocks.length.toString() }) }} ·
                     {{ t('focus.plan.legend') }}
                   </p>
                   <ul
@@ -571,8 +794,10 @@ const NOTICE_GAP = 16;
                           (pointerup)="gripUp($event)"
                           (pointercancel)="gripCancel()"
                         ></button>
-                        <span class="plan__glyph" aria-hidden="true">{{ glyph(block.kind) }}</span
-                        ><span class="plan__title">{{ block.title }}</span
+                        <span class="plan__glyph" aria-hidden="true">{{ index + 1 }}</span><span
+                          class="plan__title"
+                          [title]="block.title"
+                          >{{ block.title }}</span
                         ><span class="muted small plan__estimate">{{
                           shortEstimate(block.minutes)
                         }}</span>
@@ -601,23 +826,68 @@ const NOTICE_GAP = 16;
               </div>
             }
           </section>
-        </main>
+        </div>
         <fl-focus-notice #noticeRoot />
       </div>
     } @else {
-      <div class="focus-workspace" data-phase="ready">
-        <section class="focus-task focus-task--empty">
+      <section class="launch" data-testid="focus-launch">
+        <header>
+          <svg viewBox="0 0 720 170" aria-hidden="true" preserveAspectRatio="xMidYMax slice">
+            <circle cx="360" cy="130" r="110" fill="#fff" opacity=".24" />
+            <circle cx="360" cy="130" r="80" fill="#fff" opacity=".45" />
+            <circle cx="360" cy="130" r="54" fill="#ffdb94" />
+            <path fill="#adcaf5" d="M0 65 Q80 40 204 116 T483 105 T720 75V170H0Z" />
+            <path fill="#789fea" d="M0 86Q65 66 185 123T420 134T720 88V170H0Z" />
+            <path fill="#486fd2" d="M0 125Q65 106 202 147T521 141T720 130V170H0Z" />
+            <path
+              d="M167 98C248 89 295 22 321 44S284 83 289 54Q296 20 392 46"
+              fill="none"
+              stroke="#416cce"
+              stroke-width="2"
+              stroke-dasharray="4 6"
+              stroke-linecap="round"
+            />
+            <path fill="#2257dd" d="M399 46L469 19 445 71 431 52Z" />
+            <path fill="#103896" d="M431 52L469 19 422 50 421 64Z" />
+            <path fill="#fff" d="M399 46L469 19 422 50Z" />
+          </svg>
           <h1>{{ t('focus.none.title') }}</h1>
-          <p class="muted">{{ t('focus.none.body') }}</p>
-          <button type="button" class="btn btn--primary" (click)="back()">
-            {{ t('focus.none.browse') }}
-          </button>
-        </section>
-      </div>
+        </header>
+        @for (course of launchCourses(); track course.id) {
+          <article>
+            <div>
+              <h2>{{ course.title }}</h2>
+              <p>
+                {{
+                  t('home.courses.meta', {
+                    concepts: course.concepts.length.toString(),
+                    tasks: course.microTasks.length.toString(),
+                  })
+                }}
+              </p>
+              @if (course.microTasks[0]; as first) {
+                <p class="first-step">{{ t('focus.none.first') }} {{ first.title }}</p>
+              }
+            </div>
+            <button
+              class="btn btn--primary"
+              data-testid="launch-course"
+              [disabled]="launchBusy() || !course.microTasks.length"
+              (click)="launch(course.id)"
+            >
+              {{ t('home.courses.start') }} <span aria-hidden="true">→</span>
+            </button>
+          </article>
+        } @empty {
+          <p>{{ t('focus.none.body') }}</p>
+        }
+        <button class="browse" (click)="back()">{{ t('focus.none.browse') }}</button>
+      </section>
     }
   `,
 })
 export class FocusPage implements OnDestroy, OnInit {
+  protected readonly journey = inject(JourneyService);
   private readonly state = inject(AppStateService);
   private readonly focusTimer = inject(FocusTimerService);
   private readonly router = inject(Router);
@@ -655,6 +925,10 @@ export class FocusPage implements OnDestroy, OnInit {
 
   protected readonly t = this.i18n.t;
   protected readonly snapshot = this.state.snapshot;
+  protected readonly lastFinished = computed(() => {
+    const id = this.snapshot()?.session.completedTaskIds.at(-1);
+    return id ? this.findTask(id)?.title : undefined;
+  });
   protected readonly task = this.state.currentTask;
   protected readonly shrink = new ShrinkPreview(
     focusLoopApi(),
@@ -670,7 +944,7 @@ export class FocusPage implements OnDestroy, OnInit {
       ),
   );
   protected readonly ambientSound = this.state.ambientSound;
-  private readonly timer = this.focusTimer.state;
+  protected readonly timer = this.focusTimer.state;
   protected readonly CLOCK_RADIUS = CLOCK_RADIUS;
   protected readonly CLOCK_CIRCUMFERENCE = CLOCK_CIRCUMFERENCE;
   protected readonly phase = computed<FocusPhase>(() => {
@@ -1138,11 +1412,16 @@ export class FocusPage implements OnDestroy, OnInit {
      * open the learner *did* ask for the plan, so the cap comes off and the step is free to leave the screen.
      */
     const step = panel === null ? stage.querySelector<HTMLElement>('.focus-task') : null;
-    const title = step?.querySelector<HTMLElement>('[data-testid="task-title"]') ?? null;
-    const headroom =
-      title === null
-        ? covered
-        : title.getBoundingClientRect().top - stage.getBoundingClientRect().top;
+    const title = step?.querySelector<HTMLElement>('[data-testid="task-title"]');
+    const clock = step?.querySelector<HTMLElement>('.focus-clock');
+    const top = stage.getBoundingClientRect().top;
+    // Leave the title and clock visible when the controls fit beside the notice.
+    const headroom = title
+      ? Math.min(
+          title.getBoundingClientRect().top,
+          clock?.getBoundingClientRect().top ?? Infinity,
+        ) - top
+      : covered;
     const lift = Math.min(covered, Math.max(0, headroom));
     if (lift > 0) stage.scrollTop += lift;
   }
@@ -1159,7 +1438,14 @@ export class FocusPage implements OnDestroy, OnInit {
     // Tracked: the open/closed state is the change this effect exists for.
     const open = this.planOpen();
     untracked(() => {
-      if (this.noticeRoot()?.nativeElement === undefined) return;
+      if (!this.noticeRoot()?.nativeElement.querySelector('.focus-notice')) {
+        if (open)
+          requestAnimationFrame(() => {
+            if (this.planOpen() && !this.noticeRoot()?.nativeElement.querySelector('.focus-notice'))
+              this.planRoot()?.nativeElement.scrollIntoView({ block: 'nearest' });
+          });
+        return;
+      }
       if (open) {
         this.liftStepClearOfNotice();
       } else {
@@ -1370,7 +1656,40 @@ export class FocusPage implements OnDestroy, OnInit {
   }
 
   /** The box and its verdict belong to one step: nothing of them survives starting another. */
+  protected readonly prompts = ['practice.apply', 'practice.counter', 'practice.teach'] as const;
+  protected readonly guides = [
+    'practice.guideApply',
+    'practice.guideCounter',
+    'practice.guideTeach',
+  ] as const;
+  protected readonly challenge = signal(0);
+  protected readonly drafts = signal<string[]>([]);
+  protected readonly showGuide = signal(false);
+  protected readonly practiceTopic = computed(() => {
+    const task = this.task();
+    return (
+      this.state.currentCourse()?.concepts.find((c) => c.id === task?.conceptId)?.title ??
+      task?.title ??
+      ''
+    );
+  });
+  protected practiceToggle(event: Event) {
+    const target = event.currentTarget as HTMLDetailsElement;
+    if (target.open) target.scrollIntoView({ block: 'nearest' });
+  }
+  protected notePractice(event: Event) {
+    const notes = [...this.drafts()];
+    notes[this.challenge()] = (event.target as HTMLTextAreaElement).value;
+    this.drafts.set(notes);
+  }
+  protected nextChallenge() {
+    this.challenge.update((i) => (i + 1) % this.prompts.length);
+    this.showGuide.set(false);
+  }
   private clearStepAnswer(): void {
+    this.challenge.set(0);
+    this.drafts.set([]);
+    this.showGuide.set(false);
     this.state.clearStepAnswer();
   }
   /**
@@ -1384,6 +1703,15 @@ export class FocusPage implements OnDestroy, OnInit {
   protected readonly STUCK_REASON_KEYS = STUCK_REASON_KEYS;
   protected readonly stuckReasons = STUCK_REASONS;
   protected readonly stuckOpen = signal(false);
+  protected readonly companion = computed(() =>
+    this.state.resumeCard()
+      ? ('resume' as const)
+      : this.snapshot()?.session.state === 'DISTRACTED'
+        ? ('away' as const)
+        : this.stuckOpen() || this.shrink.draft()
+          ? ('help' as const)
+          : this.phase(),
+  );
 
   protected openStuck(): void {
     this.stuckOpen.set(true);
@@ -1415,11 +1743,26 @@ export class FocusPage implements OnDestroy, OnInit {
     await this.state.endSession('user');
   }
 
+  protected readonly launchCourses = computed(() => this.state.courses().slice(0, 3));
+  protected readonly launchBusy = this.state.busy;
+  protected launch(id: string) {
+    void this.state.startSession(id);
+  }
   protected back(): void {
     void this.router.navigate(['/home']);
   }
 
+  private readonly planEntry = this.router.getCurrentNavigation()?.extras.info as
+    { startPlan?: string } | undefined;
   ngOnInit(): void {
+    const first = this.nextTask();
+    if (
+      first &&
+      this.planEntry?.startPlan &&
+      this.planEntry.startPlan === this.snapshot()?.session.id &&
+      !this.snapshot()?.session.currentTaskId
+    )
+      void this.start(first.id);
     // Recheck the notice overlap after a resize; its measured height stays the same, but the stage room changes.
     window.addEventListener('resize', this.onWindowResize);
   }

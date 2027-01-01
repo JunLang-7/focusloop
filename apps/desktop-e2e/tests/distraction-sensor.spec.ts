@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test';
+import { closeElectronApp } from '../support/close-electron-app';
 import { hermeticEnv } from '../hermetic-env.mjs';
 
 const MAIN = resolve(__dirname, '..', '..', 'desktop', 'dist', 'main', 'main.cjs');
@@ -87,8 +88,8 @@ test('the app records the window losing focus by itself', async () => {
 
     await expect.poll(systemReturning, { timeout: 20_000 }).toBeGreaterThan(0);
   } finally {
-    await app.close();
-    rmSync(profile, { recursive: true, force: true });
+    await closeElectronApp(app);
+    rmSync(profile, { recursive: true, force: true, maxRetries: 8, retryDelay: 250 });
   }
 });
 
@@ -135,7 +136,7 @@ test('a launch with the sensor off records no system observation at all', async 
     // And the session is still where it was: nothing observed, nothing changed.
     await expect(page.getByTestId('state')).toHaveAttribute('data-state', 'FOCUSED');
   } finally {
-    await app.close();
-    rmSync(profile, { recursive: true, force: true });
+    await closeElectronApp(app);
+    rmSync(profile, { recursive: true, force: true, maxRetries: 8, retryDelay: 250 });
   }
 });

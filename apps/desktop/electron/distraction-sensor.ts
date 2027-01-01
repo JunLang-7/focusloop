@@ -33,6 +33,8 @@ import type { EventEngine } from './event-router';
 
 /** How often the ticker should sample idle time. Injected so tests need no wall clock. */
 export interface DistractionSensorOptions {
+  /** The window may gain focus before its listeners are registered. */
+  readonly initiallyFocused?: boolean;
   /**
    * Main-process clock, as an ISO string, matching the engine's own.
    *
@@ -91,7 +93,7 @@ export function startDistractionSensor(
    * learner had done anything, and every screen asserting a focused session would be wrong for a
    * reason nobody could see. So a blur only means something once a focus has been observed.
    */
-  let hasBeenFocused = false;
+  let hasBeenFocused = options.initiallyFocused ?? false;
   let blurredAtMs: number | null = null;
   let idleReported = false;
   let idleStartedAtMs: number | null = null;

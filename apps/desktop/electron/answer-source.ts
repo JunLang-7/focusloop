@@ -1,3 +1,4 @@
+import { officeText } from './office-text';
 import { access, copyFile, mkdir, readFile, stat } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import {
@@ -47,10 +48,12 @@ export interface AnswerSourceDeps {
 export async function extractAnswerSource(
   path: string,
   deps: AnswerSourceDeps = {},
+  study = false,
 ): Promise<AnswerSourceResponse> {
   const name = basename(path);
-  const kind = answerSourceKindOf(name);
-  const method = answerSourceMethodOf(name);
+  const office = study && /\.(xlsx?|pptx?)$/i.exec(name)?.[1]?.toLowerCase();
+  const kind = office ? 'document' : answerSourceKindOf(name);
+  const method = office ? 'text' : answerSourceMethodOf(name);
   if (kind === null || method === null)
     return { source: null, refusal: { reason: 'unsupported', name } };
 
@@ -61,12 +64,18 @@ export async function extractAnswerSource(
 
   let raw: string;
   try {
-    raw = await readText(path, method, deps);
+    raw = office
+      ? await officeText(await (deps.readFileBytes ?? readFile)(path), office)
+      : await readText(path, method, deps);
   } catch {
     return { source: null, refusal: { reason: 'unreadable', name } };
   }
 
-  const { text, truncated } = boundAnswerSourceText(raw);
+  if (study && Buffer.byteLength(raw, 'utf8') > 1048576)
+    return { source: null, refusal: { reason: 'too-big', name } };
+  const { text, truncated } = study
+    ? { text: raw.trim(), truncated: false }
+    : boundAnswerSourceText(raw);
   if (text === '') return { source: null, refusal: { reason: 'no-text', name } };
 
   const source: AnswerSourceResult = { path, name, kind, method, text, truncated };

@@ -41,6 +41,7 @@ import {
   parseSetReminderTime,
   parseSetClockFormat,
   parseSetPresenceMode,
+  parseUsageSettings,
   parseSaveProvider,
   parseProviderId,
   parseSelectModel,
@@ -53,6 +54,8 @@ import {
   parseMemoryList,
   parsePreferenceDelete,
 } from './validate';
+import type { createUsage } from '../usage';
+import { parseUsagePair, runUsagePair } from './usage-pair';
 
 interface Handler<TPayload, TResult> {
   readonly channel: string;
@@ -72,7 +75,12 @@ export function createHandlers(
   router: EventRouter,
   preparation: PreparationController,
   presence: PresenceLogSource = { log: () => emptyPresenceLog() },
+  usage?: ReturnType<typeof createUsage>,
 ) {
+  function requireUsage() {
+    if (!usage) throw new Error('Usage controller unavailable');
+    return usage;
+  }
   const { engine } = service;
   const syncSettings = (settings: ReturnType<typeof engine.getSettings>) => {
     presence.sync?.();
@@ -136,9 +144,23 @@ export function createHandlers(
       handle: () => engine.listMaterials(),
     }),
     defineHandler({
+      channel: IPC_CHANNELS.planMaterial,
+      parse: (channel: string, value: unknown) => ({
+        ...parseImportMaterial(channel, value),
+        online: (value as { online?: boolean }).online === true,
+      }),
+      handle: (request) => engine.planMaterial(request.fileName, request.content, request.online),
+    }),
+    defineHandler({
       channel: IPC_CHANNELS.importMaterial,
       parse: parseImportMaterial,
-      handle: (request) => engine.importMaterial(request.fileName, request.content),
+      handle: (request) =>
+        engine.importMaterial(
+          request.fileName,
+          request.content,
+          request.planToken,
+          request.choices,
+        ),
     }),
     defineHandler({
       channel: IPC_CHANNELS.startSession,
@@ -209,7 +231,7 @@ export function createHandlers(
     defineHandler({
       channel: IPC_CHANNELS.extractAnswerSource,
       parse: parseAnswerSourcePath,
-      handle: (request) => extractAnswerSource(request.path),
+      handle: (request) => extractAnswerSource(request.path, {}, request.study),
     }),
     defineHandler({
       channel: IPC_CHANNELS.listEvents,
@@ -376,6 +398,35 @@ export function createHandlers(
       handle: () => presence.clear?.(),
     }),
     defineHandler({
+      channel: IPC_CHANNELS.getUsage,
+      parse: parseNoArgs,
+      handle: () => requireUsage().snapshot(),
+    }),
+    defineHandler({
+      channel: IPC_CHANNELS.setUsage,
+      parse: parseUsageSettings,
+      handle: (settings) => requireUsage().configure(settings),
+    }),
+    defineHandler({
+      channel: IPC_CHANNELS.usagePair,
+      parse: parseUsagePair,
+      handle: (request) => runUsagePair(requireUsage(), request),
+    }),
+    defineHandler({
+      channel: IPC_CHANNELS.extendUsage,
+      parse: (channel: string, value: unknown) => {
+        if (typeof value !== 'string') throw new Error('Invalid usage key');
+        parseUsageSettings(channel, { enabled: true, limits: { [value]: 1 } });
+        return value;
+      },
+      handle: (key) => requireUsage().extend(key),
+    }),
+    defineHandler({
+      channel: IPC_CHANNELS.clearUsage,
+      parse: parseNoArgs,
+      handle: () => requireUsage().clear(),
+    }),
+    defineHandler({
       channel: IPC_CHANNELS.getPreparation,
       parse: parseNoArgs,
       handle: preparation.view,
@@ -462,6 +513,7 @@ export function createHandlers(
       parse: parseDeleteAllData,
       handle: async () => {
         const outcome = await service.deleteAllData();
+        if (outcome.ok || !outcome.usable) usage?.reset?.();
         if (outcome.ok || !outcome.usable) preparation.reset();
         /*
          * Deleting everything returns the app to a first-run state, which means the questionnaire would
@@ -626,8 +678,9 @@ export function registerIpcHandlers(
   router: EventRouter,
   preparation: PreparationController,
   presence?: PresenceLogSource,
+  usage?: ReturnType<typeof createUsage>,
 ): () => void {
-  const handlers = createHandlers(service, router, preparation, presence);
+  const handlers = createHandlers(service, router, preparation, presence, usage);
 
   for (const handler of handlers) {
     ipcMain.handle(handler.channel, async (event, rawPayload) => {

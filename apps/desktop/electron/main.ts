@@ -1,4 +1,5 @@
-import { BrowserWindow, Menu, Notification, app } from 'electron';
+import { createUsage } from './usage';
+import { BrowserWindow, Menu, Notification, app, powerMonitor } from 'electron';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { createPreparation } from './preparation';
@@ -161,19 +162,46 @@ async function bootstrap(): Promise<void> {
         .catch((error) => console.warn('Could not save focus start:', error));
     }
   });
-  const disposeIpc = registerIpcHandlers(service, router, preparation, {
-    sync: () => presence.reconcile(),
-    clear: () => {
-      presenceSampler.clear();
-      presence.clearCounts();
-    },
-    log: () => ({
-      sessions: presenceSampler.log(),
-      ...presence.counts(),
-      shortcutRegistered: presence.shortcutRegistered(),
-    }),
+  const usage = createUsage(service.store, undefined, undefined, undefined, () => {
+    if (!Notification.isSupported()) return;
+    const zh = service.engine.getSettings().locale === 'zh';
+    const alert = new Notification({
+      title: 'FocusLoop',
+      silent: true,
+      body: zh
+        ? '今日使用额度只剩一分钟以内，请保存进度。'
+        : 'A minute or less remains on a daily limit. Save your work.',
+    });
+    alert.on('click', () => surfaceWindow(BrowserWindow.getAllWindows()));
+    alert.show();
   });
-  await startBridge(service, router);
+  const sleep = () => usage.setPaused('sleep', true);
+  const wake = () => usage.setPaused('sleep', false);
+  const lock = () => usage.setPaused('lock', true);
+  const unlock = () => usage.setPaused('lock', false);
+  powerMonitor.on('suspend', sleep);
+  powerMonitor.on('resume', wake);
+  powerMonitor.on('lock-screen', lock);
+  powerMonitor.on('unlock-screen', unlock);
+  const disposeIpc = registerIpcHandlers(
+    service,
+    router,
+    preparation,
+    {
+      sync: () => presence.reconcile(),
+      clear: () => {
+        presenceSampler.clear();
+        presence.clearCounts();
+      },
+      log: () => ({
+        sessions: presenceSampler.log(),
+        ...presence.counts(),
+        shortcutRegistered: presence.shortcutRegistered(),
+      }),
+    },
+    usage,
+  );
+  await startBridge(service, router, usage);
 
   const isDev = isDevelopment();
   const devServerUrl = process.env['FOCUSLOOP_RENDERER_URL'];
@@ -196,7 +224,7 @@ async function bootstrap(): Promise<void> {
     return window;
   };
 
-  await openMainWindow();
+  const firstWindow = await openMainWindow();
 
   /*
    * The app's own source of distraction, on top of the extension's (#254).
@@ -206,6 +234,7 @@ async function bootstrap(): Promise<void> {
    */
   const sensor: DistractionSensor = distractionSensorEnabled()
     ? startDistractionSensor(router, {
+        initiallyFocused: !firstWindow.isDestroyed() && firstWindow.isFocused(),
         now: () => new Date().toISOString(),
         idleSeconds: systemIdleSeconds,
       })
@@ -269,6 +298,11 @@ async function bootstrap(): Promise<void> {
     sensor.dispose();
     presence.dispose();
     presenceSampler.dispose();
+    powerMonitor.off('suspend', sleep);
+    powerMonitor.off('resume', wake);
+    powerMonitor.off('lock-screen', lock);
+    powerMonitor.off('unlock-screen', unlock);
+    usage.dispose();
     preparation.dispose();
     disposeIpc();
     service.dispose();

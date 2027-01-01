@@ -1,4 +1,5 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test';
@@ -49,33 +50,13 @@ test('the home page starts a session, browses courses, and takes material in', a
     const cards = page.locator('[data-testid=course-card]');
     const cardTitle = async (index: number): Promise<string> =>
       (await cards.nth(index).locator('h3').innerText()).trim();
-    /**
-     * What the import that was just sent reported, polled rather than read once.
-     *
-     * `import-summary` is one element every import fills in, so a read straight after the click can
-     * land on the previous import's answer: the macOS runner read the second hand-typed import as the
-     * first one's "typed notes: 0 concepts, 0 micro tasks", and the same read taken 400ms early
-     * reproduces it here. Polling for the words the new import produces is what binds the assertion to
-     * the press it belongs to — no earlier import can have produced them.
-     */
-    const importAnswer = async (pattern: RegExp): Promise<void> => {
-      await expect
-        .poll(
-          async () => {
-            const summary = page.getByTestId('import-summary');
-            return (await summary.count()) === 0 ? '' : (await summary.innerText()).trim();
-          },
-          { timeout: 10_000 },
-        )
-        .toMatch(pattern);
-    };
     const currentCard = page.locator('.card--accent');
     const banner = page.locator('.banner--error');
     const notice = page.getByTestId('import-pick-notice');
-    const name = page.getByTestId('import-file-name');
-    const submit = page.getByTestId('import-submit');
+
+    const submit = page.getByTestId('plan-start');
     const zone = page.getByTestId('import-dropzone');
-    const text = page.locator('.paste-fallback textarea');
+
     const dragOf = (fileName: string, content: string) =>
       page.evaluateHandle(
         ([file, body]) => {
@@ -152,6 +133,16 @@ test('the home page starts a session, browses courses, and takes material in', a
     await openHome();
     const runningTitle = (await currentCard.locator('h2').innerText()).trim();
     const beforeImport = await cards.count();
+    await expect(page.getByTestId('import-file-name')).toHaveCount(0);
+    for (const file of ['notes.pdf', 'notes.docx', 'whiteboard.png']) {
+      await page
+        .getByTestId('import-pick-file')
+        .setInputFiles(resolve(__dirname, '../../desktop/electron/fixtures', file));
+      await expect(page.getByTestId('import-picked')).toContainText(file, { timeout: 30000 });
+      await expect(page.getByTestId('study-preview')).toBeVisible();
+      await expect(submit).toBeEnabled();
+      await page.getByTestId('import-clear-file').click();
+    }
 
     /*
      * 4. Choosing a file fills the form *from the file*: the name and the text both, so neither has
@@ -166,18 +157,17 @@ test('the home page starts a session, browses courses, and takes material in', a
       mimeType: 'text/markdown',
       buffer: chosen,
     });
-    await expect(name).toHaveValue('sweep-notes.md');
     await expect(page.getByTestId('import-picked')).toContainText('sweep-notes.md');
-    await expect(page.getByTestId('import-picked')).toContainText('KB');
-    await expect(notice).toBeHidden();
-    expect(await text.inputValue()).toContain('Sweep notes');
-
-    // 5. And the import goes through, says what it made, and adds the course it made it into.
+    await expect(page.getByTestId('study-preview')).toContainText('Sweep notes');
+    await expect(currentCard.locator('h2')).toHaveText(runningTitle);
+    await expect(cards).toHaveCount(beforeImport);
     await submit.click();
-    await importAnswer(/^Sweep notes: \d+ concepts?, \d+ micro tasks?$/);
-    await expect(banner).toHaveCount(0);
-    await expect.poll(async () => cards.count(), { timeout: 5_000 }).toBe(beforeImport + 1);
-
+    await expect(page.getByTestId('complete-task')).toBeVisible();
+    await page.getByTestId('complete-task').click();
+    await expect(page.getByTestId('tasks-completed')).toContainText('1 /');
+    await openHome();
+    await expect(currentCard.locator('h2')).toHaveText('Sweep notes');
+    await expect(cards).toHaveCount(beforeImport + 1);
     const imported = cards.last();
     await expect(imported.locator('h3')).toHaveText('Sweep notes');
     await expect(imported.getByRole('button', { name: 'View course' })).toBeVisible();
@@ -194,79 +184,15 @@ test('the home page starts a session, browses courses, and takes material in', a
     const importedTaskCount = await page.locator('.table tbody tr').count();
     expect(importedTaskCount).toBeGreaterThan(0);
 
-    /*
-     * 7. The import did not cost the learner the session it happened during: the card at the top of
-     * the page is still the course they were in the middle of.
-     */
     await openHome();
-    await expect(currentCard.locator('h2')).toHaveText(runningTitle);
-
-    /*
-     * 8. And the imported course is one you can work in, which is the question an import has to
-     * answer. The material became concepts and micro tasks, the focus screen runs one of them, and
-     * finishing it moves the progress the session reports. A course that opens but cannot be studied
-     * is an import that only looks like it worked.
-     */
-    await cards.last().getByTestId('start-session').click();
-    await expect(page.getByTestId('end-session')).toBeVisible({ timeout: 10_000 });
-    await expect(page.getByTestId('task-title')).toHaveText(/./);
-    await expect(page.getByTestId('tasks-completed')).toHaveText(`0 / ${importedTaskCount}`);
-
-    await page.getByTestId('start-task').first().click();
-    await expect(page.getByTestId('complete-task')).toBeVisible();
-    await page.getByTestId('complete-task').click();
-    await expect(page.getByTestId('tasks-completed')).toHaveText(`1 / ${importedTaskCount}`);
-
-    // The session that is now running is the imported course's, because starting one is what the
-    // last press did and the engine keeps one at a time.
-    await openHome();
-    await expect(currentCard.locator('h2')).toHaveText('Sweep notes');
-    await expect(page.getByRole('button', { name: 'Continue session' })).toBeVisible();
-
-    /*
-     * 9. Typing the material in by hand is the other way in, and it names the course after the name
-     * typed — which is what the hint promises, and only true while the text has no heading of its
-     * own. Both halves of that sentence, in that order.
-     */
-    const pasted = await cards.count();
-    await page.locator('.paste-fallback summary').click();
-    await name.fill('typed-notes.md');
-    await text.fill('Plain text with no heading at all.\n');
-    await submit.click();
-    await expect(page.getByTestId('import-summary')).toBeVisible({ timeout: 10_000 });
-    await expect.poll(async () => cards.count(), { timeout: 5_000 }).toBe(pasted + 1);
-    await expect(cards.last().locator('h3')).toHaveText('typed notes');
-    await expect(banner).toHaveCount(0);
-
-    const withHeading = await cards.count();
-    await name.fill('pasted-material.md');
-    await text.fill('# Pasted\n\nMaterial typed in by hand.\n');
-    await submit.click();
-    await importAnswer(/^Pasted: \d+ concepts?, \d+ micro tasks?$/);
-    await expect.poll(async () => cards.count(), { timeout: 5_000 }).toBe(withHeading + 1);
-    await expect(cards.last().locator('h3')).toHaveText('Pasted');
-
-    // ------------------------------------------------------- refused files
-    /*
-     * 9. Four files that are refused, each in words, each where it was chosen.
-     *
-     * The refusals are the reason this spec exists. Every one of them used to be a file the form
-     * accepted and the app then rejected — or worse, read and turned into nothing — and the last of
-     * them arrived as `Error invoking remote method 'focusloop:material:import': MaterialParseError:
-     * Cannot determine a supported format for outline.rst.`, which names a channel and an error
-     * class. None of the four may leave a trace: the form is the same form afterwards, so a
-     * mis-click is not also a loss.
-     */
-    await name.fill('notes.md');
-    await submit.scrollIntoViewIfNeeded();
-    await expect(submit).toBeEnabled();
-
     await page.getByTestId('import-pick-file').setInputFiles({
       name: 'outline.rst',
       mimeType: 'text/plain',
       buffer: Buffer.from('# Outline\n\nSome text.\n'),
     });
-    await expect(notice).toHaveText('That file is not a .txt or .md file.');
+    await expect(notice).toHaveText(
+      'Choose a PowerPoint, Excel, PDF, DOCX, image, text or Markdown file.',
+    );
 
     await page.getByTestId('import-pick-file').setInputFiles({
       name: 'huge.md',
@@ -291,64 +217,13 @@ test('the home page starts a session, browses courses, and takes material in', a
     });
     await expect(notice).toHaveText('That file is not plain text.');
 
-    // After all four, the form still holds a name and a text it can import, and the refused files
-    // are not in the course list.
-    await expect(name).toHaveValue('notes.md');
-    await expect(page.getByTestId('import-picked')).toBeHidden();
-    await expect(submit).toBeEnabled();
-    await expect(banner).toHaveCount(0);
-
-    // A file already imported is not imported twice: same text, same content hash, same course — so
-    // the second press reports the course it already had rather than counts of its own, which is the
-    // answer this press is waited for before the list is counted.
-    await page.getByTestId('import-pick-file').setInputFiles({
-      name: 'sweep-notes.md',
-      mimeType: 'text/markdown',
-      buffer: chosen,
-    });
-    const beforeRepeat = await cards.count();
-    await submit.click();
-    await importAnswer(/^Sweep notes: 0 concepts, 0 micro tasks$/);
-    expect(await cards.count()).toBe(beforeRepeat);
-
-    /*
-     * 10. The form's three rules, stated under the button rather than by the main process.
-     *
-     * A name of nothing but spaces is nothing; a name the parser cannot place — no extension, or one
-     * it does not read — is a refusal both the picker and the field have to agree on; and there has
-     * to be something to import. Each of the last two used to be a press that failed on the wire:
-     * `typed.rst` beside pasted text answered with the channel, and an empty text imported a course
-     * with no concepts in it and called it a success.
-     */
-    const reason = page.getByTestId('import-needs-name');
-    await text.fill('Text that is there while the name is checked.\n');
-
-    await name.fill('');
-    await expect(submit).toBeDisabled();
-    await expect(reason).toHaveText('Give the file a name first.');
-    await name.fill('   ');
-    await expect(submit).toBeDisabled();
-
-    const beforeUnsupportedName = await cards.count();
-    await name.fill('typed.rst');
-    await expect(submit).toBeDisabled();
-    await expect(reason).toHaveText('Use a .txt or .md name.');
-    // Nothing to press, and so nothing to send: no channel error can reach the banner.
-    await page.waitForTimeout(500);
-    await expect(banner).toHaveCount(0);
-    expect(await cards.count()).toBe(beforeUnsupportedName);
-
-    // The third rule is the text, which is also the answer to "what is the paste box for": without a
-    // file, this box is where the material comes from.
-    await name.fill('notes.md');
-    await text.fill('');
-    await expect(submit).toBeDisabled();
-    await expect(reason).toHaveText('Drop a file, or paste the text first.');
-
-    await text.fill('# Typed\n\nTyped text.\n');
-    await expect(submit).toBeEnabled();
-    await expect(reason).toBeHidden();
-
+    await expect(submit).toHaveCount(0);
+    await page
+      .getByTestId('import-pick-file')
+      .setInputFiles({ name: 'again.md', mimeType: 'text/markdown', buffer: chosen });
+    await expect(page.getByTestId('study-preview')).toContainText('Already imported');
+    await expect(cards).toHaveCount(beforeImport + 1);
+    await page.getByTestId('import-clear-file').click();
     // -------------------------------------------------------------- the drop zone
     /*
      * 11. The zone itself: a file dragged over it is the same import as a chosen one, and the zone
@@ -372,13 +247,15 @@ test('the home page starts a session, browses courses, and takes material in', a
     await zone.dispatchEvent('dragover', { dataTransfer: dropped });
     await zone.dispatchEvent('drop', { dataTransfer: dropped });
     await expect(page.getByTestId('import-picked')).toContainText('dropped.md');
-    await expect(name).toHaveValue('dropped.md');
+    await expect(page.getByTestId('study-preview')).toBeVisible();
     // A refused drop is refused the same way a refused choice is: on the zone, in words.
     const refusedDrop = await dragOf('outline.rst', '# Outline\n\nSome text.\n');
     await zone.dispatchEvent('dragover', { dataTransfer: refusedDrop });
     await zone.dispatchEvent('drop', { dataTransfer: refusedDrop });
-    await expect(notice).toHaveText('That file is not a .txt or .md file.');
-    await expect(name).toHaveValue('dropped.md');
+    await expect(notice).toHaveText(
+      'Choose a PowerPoint, Excel, PDF, DOCX, image, text or Markdown file.',
+    );
+    await expect(page.getByTestId('study-preview')).toBeVisible();
 
     /*
      * 12. Starting a session on a second course while the first runs.
@@ -397,7 +274,7 @@ test('the home page starts a session, browses courses, and takes material in', a
     await expect(currentCard.locator('h2')).toHaveText(secondTitle);
   } finally {
     for (const app of launched) await closeElectronApp(app);
-    rmSync(profile, { recursive: true, force: true });
+    await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
 });
 
@@ -437,6 +314,6 @@ test('the daily check-in records how the day feels, and the choice survives a re
     await expect(page.getByTestId('mood-note')).toHaveValue('focused but tired');
   } finally {
     await closeElectronApp(app);
-    rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+    await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
 });

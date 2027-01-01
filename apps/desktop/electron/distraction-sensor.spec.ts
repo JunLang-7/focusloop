@@ -52,7 +52,9 @@ interface Dispatched extends DispatchEventRequest {
   readonly at?: string;
 }
 
-function harness(options: { sessionId?: string | null; now?: string } = {}) {
+function harness(
+  options: { sessionId?: string | null; now?: string; initiallyFocused?: boolean } = {},
+) {
   const dispatched: Dispatched[] = [];
   const engine = {
     dispatch: (request: DispatchEventRequest) => {
@@ -64,6 +66,7 @@ function harness(options: { sessionId?: string | null; now?: string } = {}) {
   };
   const clock = { value: options.now ?? '2026-01-01T00:00:00.000Z' };
   const sensor = startDistractionSensor(engine, {
+    initiallyFocused: options.initiallyFocused ?? false,
     now: () => clock.value,
     idleSeconds: () => idleSeconds,
     idleThresholdMs: IDLE_THRESHOLD,
@@ -88,6 +91,16 @@ describe('the distraction sensor', () => {
     handlers.clear();
     idleSeconds = 0;
     vi.restoreAllMocks();
+  });
+
+  it('records the first absence when the window already had focus at subscription', () => {
+    const { dispatched, clock } = harness({ initiallyFocused: true });
+    expect(dispatched).toEqual([]);
+    blur();
+    clock.value = isoPlus(2500);
+    focus();
+    expect(dispatched.map((event) => event.type)).toEqual(['TAB_LEFT', 'TAB_RETURNED']);
+    expect(dispatched[1]?.payload).toEqual({ awayMs: 2500 });
   });
 
   it('treats a blur that arrives before the window was ever focused as nothing', () => {

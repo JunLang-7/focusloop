@@ -325,6 +325,7 @@ test('the readout reports the measurement, and the shortcut is registered with t
     await page.evaluate(() => {
       location.hash = '#/more';
     });
+    await page.getByTestId('more-reports').locator('summary').click();
     await expect(page.getByTestId('presence-section')).toBeVisible();
     await expect(page.getByTestId('presence-sessions')).toContainText('1');
     await expect(page.getByTestId('presence-notifications')).toBeVisible();

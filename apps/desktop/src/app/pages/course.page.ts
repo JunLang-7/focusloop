@@ -31,7 +31,9 @@ import { CourseMapComponent } from '../components/course-map.component';
         <ol class="concepts">
           @for (concept of value.concepts; track concept.id) {
             <li class="card">
-              <h3>{{ concept.title }}</h3>
+              @if (concept.title !== value.title) {
+                <h3>{{ concept.title }}</h3>
+              }
               <p class="muted small">{{ concept.summary }}</p>
               @if (concept.keyPoints.length > 0) {
                 <ul class="ticks">
@@ -71,7 +73,10 @@ import { CourseMapComponent } from '../components/course-map.component';
                 <td>{{ task.order + 1 }}</td>
                 <td>
                   <strong>{{ task.title }}</strong>
-                  <span class="muted small block">{{ task.instructions }}</span>
+                  <details class="small">
+                    <summary>{{ t('study.instructions') }}</summary>
+                    <span class="muted small block">{{ task.instructions }}</span>
+                  </details>
                 </td>
                 <td>
                   <span class="chip">{{ kind(task.kind) }}</span>

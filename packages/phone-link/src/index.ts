@@ -57,13 +57,54 @@ export function parsePairing(text: string): Pairing | null {
  * and its own message number, so recordings from another connection cannot restart a timer.
  */
 export function createChannel(secret: string, random: (length: number) => Uint8Array) {
+  return encryptedChannel<Preparation>(secret, random, 'focusloop-v1', readPreparation);
+}
+
+export type UsageFrame =
+  'ready' | { day: string; group: 'group:douyin' | 'group:browsers'; ms: number };
+
+function readUsage(value: unknown): UsageFrame | null {
+  if (value === 'ready') return value;
+  if (!value || typeof value !== 'object' || Object.keys(value).length !== 3) return null;
+  const { day, group, ms } = value as Record<string, unknown>;
+  if (
+    typeof day !== 'string' ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(day) ||
+    (group !== 'group:douyin' && group !== 'group:browsers') ||
+    typeof ms !== 'number' ||
+    !Number.isSafeInteger(ms) ||
+    ms <= 0 ||
+    ms > 172800000
+  )
+    return null;
+  return { day, group, ms };
+}
+
+export function createUsageChannel(secret: string, random: (length: number) => Uint8Array) {
+  const channel = encryptedChannel(secret, random, 'focusloop-usage-v1', readUsage);
+  return {
+    ...channel,
+    encode(value: UsageFrame) {
+      const valid = readUsage(value);
+      if (!valid) throw new Error('Invalid group counter');
+      return channel.encode(valid);
+    },
+  };
+}
+
+function encryptedChannel<T>(
+  secret: string,
+  random: (length: number) => Uint8Array,
+  protocol: string,
+  read: (value: unknown) => T | null,
+) {
   const key = hexToBytes(secret);
   const hello = bytesToHex(random(16));
   let peer = '';
   let sent = 0;
   let received = 0;
   const aad = (from: string, to: string, index: number) =>
-    utf8ToBytes(['focusloop-v1', from, to, index].join('/'));
+    utf8ToBytes([protocol, from, to, index].join('/'));
   return {
     hello,
     greet(value: string) {
@@ -71,19 +112,19 @@ export function createChannel(secret: string, random: (length: number) => Uint8A
       peer = value;
       return true;
     },
-    encode(round: Preparation) {
+    encode(round: T) {
       if (!peer) throw new Error('Missing greeting');
       const nonce = random(24);
       const cipher = xchacha20poly1305(key, nonce, aad(hello, peer, sent++));
       return bytesToHex(nonce) + bytesToHex(cipher.encrypt(utf8ToBytes(JSON.stringify(round))));
     },
-    decode(frame: string): Preparation | null {
+    decode(frame: string): T | null {
       if (!peer || frame.length > FRAME_LIMIT || frame.length < 80) return null;
       try {
         const nonce = hexToBytes(frame.slice(0, 48));
         const cipher = xchacha20poly1305(key, nonce, aad(peer, hello, received));
         const clear = cipher.decrypt(hexToBytes(frame.slice(48)));
-        const round = readPreparation(JSON.parse(bytesToUtf8(clear)));
+        const round = read(JSON.parse(bytesToUtf8(clear)));
         if (round) received++;
         return round;
       } catch {

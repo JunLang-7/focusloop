@@ -13,7 +13,8 @@
     "default_title": "FocusLoop Bridge",
     "default_popup": "popup.html"
   },
-  "permissions": ["idle", "storage", "alarms"],
+  "permissions": ["idle", "storage", "alarms", "declarativeNetRequest"],
+  "optional_permissions": ["tabs"],
   "optional_host_permissions": ["http://127.0.0.1/*"],
   "incognito": "not_allowed"
 }

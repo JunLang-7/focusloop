@@ -1,5 +1,6 @@
 import { BRIDGE_DEFAULT_PORT, bridgeUrl, type BridgePayload } from '@focusloop/shared-types';
 import { ActivityTracker, type TrackerEmission } from './tracker';
+import { startUsage } from './usage';
 import { BridgeClient, type BridgeStatus, type SocketLike } from './bridge-client';
 
 interface StoredSettings {
@@ -81,7 +82,7 @@ chrome.idle.onStateChanged.addListener((state) => {
   emit(tracker.onIdleStateChanged(state, Date.now()));
 });
 
-// Only `tabs.onActivated` is used: it yields ids, never content or URLs.
+// The activity tracker only receives tab IDs.
 if (chrome.tabs?.onActivated) {
   chrome.tabs.onActivated.addListener((info) => {
     emit(tracker.onTabActivated(info.tabId, Date.now()));
@@ -128,3 +129,4 @@ chrome.runtime.onMessage.addListener((message: unknown, _sender, sendResponse) =
 });
 
 void ensureClient();
+startUsage();

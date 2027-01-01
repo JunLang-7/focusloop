@@ -13,4 +13,9 @@ export async function openMoreData(page: Page): Promise<void> {
     location.hash = '#/more';
   });
   await expect(page.getByTestId('more-back')).toBeVisible();
+  const reports = page.getByTestId('more-reports');
+  if (!(await reports.evaluate((el) => el.hasAttribute('open')))) {
+    await reports.locator('summary').click();
+  }
+  await expect(reports).toHaveJSProperty('open', true);
 }

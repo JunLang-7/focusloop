@@ -34,6 +34,8 @@ export function hermeticEnv(sourceEnv = process.env) {
   const env = {
     ...sourceEnv,
     FOCUSLOOP_DEV: '1',
+    // Keep visible and hidden test profiles off the real extension bridge.
+    FOCUSLOOP_E2E_BRIDGE: '1',
     FOCUSLOOP_DISTRACTION_SENSOR: '0',
     FOCUSLOOP_ONBOARDING: '0',
     // Never touch the machine's own scheduler, and never take the OS language: a suite that asserts

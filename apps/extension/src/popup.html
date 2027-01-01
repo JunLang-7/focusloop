@@ -71,24 +71,31 @@
   </head>
   <body>
     <h1>FocusLoop Bridge</h1>
-    <p>Sends tab-activity metadata to the local desktop app.</p>
+    <p id="intro">Sends tab-activity metadata to the local desktop app.</p>
 
     <label>
-      Port
+      <span id="portLabel">Port</span>
       <input id="port" type="number" min="1024" max="65535" />
     </label>
 
     <label>
-      Session token (shown by FocusLoop)
-      <input id="token" type="text" spellcheck="false" autocomplete="off" />
+      <span id="tokenLabel">Session token (shown by FocusLoop)</span>
+      <input id="token" type="password" spellcheck="false" autocomplete="off" />
     </label>
 
-    <button id="save" type="button">Save and connect</button>
-    <div class="status" id="status">Loading…</div>
-    <p class="privacy">
-      This extension requests no page-content access. It cannot read URLs, page text, form input or
-      cookies.
+    <label
+      ><input type="checkbox" style="width: auto" id="usage" />
+      <span id="usageLabel">Enable daily usage limits</span></label
+    >
+    <p id="notice">
+      Allows FocusLoop to check tab URLs and block sites in Chrome or Edge. Only the focused website
+      hostname is sent to the local app each second. A site limit replaces the focused page with a
+      notice. Save your work first.
     </p>
+    <button id="save" type="button">Save and connect</button>
+    <p role="status" id="feedback"></p>
+    <div class="status" id="status">Loading…</div>
+    <p class="privacy" id="privacy">FocusLoop never reads page content, form input or cookies.</p>
 
     <script type="module" src="popup.js"></script>
   </body>
