@@ -34,7 +34,16 @@
           "recordAudioAndroid": false
         }
       ],
-      ["expo-build-properties", { "android": { "usesCleartextTraffic": true } }]
+      ["expo-build-properties", { "android": { "usesCleartextTraffic": true } }],
+      [
+        "expo-splash-screen",
+        {
+          "image": "../desktop/resources/icon.png",
+          "backgroundColor": "#10141c",
+          "imageWidth": 144,
+          "resizeMode": "contain"
+        }
+      ]
     ]
   }
 }
