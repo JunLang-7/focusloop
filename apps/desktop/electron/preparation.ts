@@ -1,4 +1,6 @@
 import { randomBytes } from 'node:crypto';
+import { isRelayHost, parsePairing } from '@focusloop/phone-link';
+import { connectRelay, type RelayStatus } from './bridge/phone-relay';
 import { toDataURL } from 'qrcode';
 import {
   changePreparation,
@@ -22,6 +24,7 @@ interface Options {
   notify(): void;
   dismiss(): void;
   address?: () => string | undefined;
+  relayHost?: string;
 }
 
 /** Main-process ownership keeps the timer alive in the tray and independent of renderer reloads. */
@@ -33,10 +36,25 @@ export function createPreparation(options: Options) {
   let qr: string | null = null;
   let server: Awaited<ReturnType<typeof listenForPhone>> | null = null;
   let generation = 0;
-  let key = store.getMeta(SECRET_KEY) ?? '';
+  const relayHost = isRelayHost(options.relayHost) ? options.relayHost : undefined;
+  const saved = store.getMeta(SECRET_KEY) ?? '';
+  const invitation = parsePairing(saved);
+  let key = invitation?.key ?? (/^[a-f0-9]{64}$/.test(saved) ? saved : '');
+  let room = invitation?.relay === relayHost ? invitation?.room : undefined;
+  let relay: ReturnType<typeof connectRelay> | undefined;
+  let relayStatus: RelayStatus | undefined;
+  let localConnected = false;
   const address = options.address ?? phoneAddress;
   let nextNetworkCheck = 0;
-  const view = (): PreparationView => ({ round, history, link, qr });
+  let hostAtLastAttempt: string | undefined;
+  const view = (): PreparationView => ({
+    round,
+    history,
+    link,
+    qr,
+    relayHost,
+    relayEnabled: !!room,
+  });
   const publish = () => options.publish(view());
   function save() {
     store.setMeta(TIMER_KEY, JSON.stringify({ round, history }));
@@ -47,7 +65,10 @@ export function createPreparation(options: Options) {
     round = next;
     history = preparationLog(history, round);
     save();
-    if (broadcast) server?.send(round);
+    if (broadcast) {
+      server?.send(round);
+      relay?.send(round);
+    }
     publish();
     return round;
   }
@@ -55,29 +76,64 @@ export function createPreparation(options: Options) {
     generation++;
     server?.close();
     server = null;
+    relay?.close();
+    relay = undefined;
+    relayStatus = undefined;
+    localConnected = false;
     qr = null;
     link = 'off';
+  }
+  function refreshLink() {
+    if (localConnected) link = 'connected';
+    else if (relayStatus === 'connected') link = 'relay';
+    else if (relayStatus === 'reconnecting') link = 'reconnecting';
+    else link = qr ? 'waiting' : 'unavailable';
+    publish();
+  }
+  function invitationText(host?: string) {
+    if (room && relayHost) return ['focusloop-v2', host ?? '-', relayHost, room, key].join(':');
+    return 'focusloop-v1:' + host + ':' + key;
   }
   async function connect() {
     disconnect();
     const attempt = generation;
     const host = address();
+    hostAtLastAttempt = host;
     nextNetworkCheck = now() + 15_000;
     link = 'unavailable';
+    if (room && relayHost) {
+      relayStatus = 'reconnecting';
+      relay = connectRelay({
+        relay: relayHost,
+        room,
+        key,
+        merge(peer) {
+          const merged = update(mergePreparation(round, peer), false);
+          server?.send(merged);
+          return merged;
+        },
+        status(state) {
+          if (attempt !== generation) return;
+          relayStatus = state;
+          refreshLink();
+        },
+      });
+    }
     if (host) {
       try {
-        const image = await toDataURL('focusloop-v1:' + host + ':' + key, {
-          margin: 3,
-          width: 208,
-        });
-        if (attempt !== generation) return;
         const listener = await listenForPhone({
           host,
           key,
-          merge: (peer) => update(mergePreparation(round, peer), false),
-          status: (connected) => {
-            link = connected ? 'connected' : 'waiting';
-            publish();
+          merge(peer) {
+            if (attempt !== generation) throw new Error('Pairing revoked');
+            const merged = update(mergePreparation(round, peer), false);
+            relay?.send(merged);
+            return merged;
+          },
+          status(connected) {
+            if (attempt !== generation) return;
+            localConnected = connected;
+            refreshLink();
           },
         });
         if (attempt !== generation) {
@@ -85,13 +141,20 @@ export function createPreparation(options: Options) {
           return;
         }
         server = listener;
-        qr = image;
-        link = 'waiting';
       } catch {
-        /* Keep the local timer usable even on a network that refuses a listener. */
+        // A failed LAN listener can still use a relay-only invitation.
       }
     }
-    if (attempt === generation) publish();
+    if (attempt !== generation) return;
+    if (server || relay) {
+      const image = await toDataURL(invitationText(server?.host), {
+        margin: 3,
+        width: 320,
+      });
+      if (attempt !== generation) return;
+      qr = image;
+    }
+    refreshLink();
   }
   function open() {
     if (!options.studying()) update(changePreparation(round, 'open', now()));
@@ -104,15 +167,16 @@ export function createPreparation(options: Options) {
     view,
     open,
     async command(action: PreparationCommand) {
-      if (action === 'pair') {
-        if (!key) {
-          key = randomBytes(32).toString('hex');
-          store.setMeta(SECRET_KEY, key);
-        }
+      if (action === 'pair' || action === 'pair-relay') {
+        if (action === 'pair-relay' && !relayHost) throw new Error('Relay unavailable');
+        if (!key) key = randomBytes(32).toString('hex');
+        if (action === 'pair-relay') room ??= randomBytes(16).toString('hex');
+        store.setMeta(SECRET_KEY, room ? invitationText() : key);
         await connect();
       } else if (action === 'unpair') {
         disconnect();
         key = '';
+        room = undefined;
         store.setMeta(SECRET_KEY, '');
         publish();
       } else if (action === 'open') open();
@@ -122,7 +186,8 @@ export function createPreparation(options: Options) {
     tick() {
       if (key && now() >= nextNetworkCheck) {
         nextNetworkCheck = now() + 15_000;
-        if (server?.host !== address()) void connect();
+        if (hostAtLastAttempt !== address() || (!relay && !server && hostAtLastAttempt))
+          void connect();
       }
       const due = preparationDue(round);
       if (due === null || now() < due || notified === round.openedAt || options.studying()) return;
@@ -133,6 +198,7 @@ export function createPreparation(options: Options) {
     reset() {
       disconnect();
       key = '';
+      room = undefined;
       notified = 0;
       options.dismiss();
       ({ round, history } = restorePreparation(null, now()));

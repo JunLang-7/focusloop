@@ -131,6 +131,7 @@ async function bootstrap(): Promise<void> {
 
   let notice: Notification | null = null;
   const preparation = createPreparation({
+    relayHost: process.env['FOCUSLOOP_RELAY_HOST'],
     store: service.store,
     now: Date.now,
     studying: () => {

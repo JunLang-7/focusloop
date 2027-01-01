@@ -17,11 +17,39 @@ export function privateAddress(host: string): boolean {
   );
 }
 
-export function parsePairing(text: string): { host: string; key: string } | null {
+export interface Pairing {
+  key: string;
+  host?: string;
+  relay?: string;
+  room?: string;
+}
+
+/** QR codes contain a DNS name only. The scheme, port and path are fixed by the clients. */
+export function isRelayHost(value: unknown): value is string {
+  if (typeof value !== 'string' || value.length > 180) return false;
+  const labels = value.split('.');
+  return (
+    labels.length >= 2 &&
+    /^[a-z]{2,63}$/.test(labels.at(-1)!) &&
+    labels.every((part) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(part))
+  );
+}
+
+export function relayUrl(host: string) {
+  if (!isRelayHost(host)) throw new Error('Invalid relay host');
+  return 'wss://' + host + '/focusloop/v1';
+}
+
+export function parsePairing(text: string): Pairing | null {
   const match = /^focusloop-v1:([0-9.]{7,15}):([0-9a-f]{64})$/.exec(text);
-  return match?.[1] && match[2] && privateAddress(match[1])
-    ? { host: match[1], key: match[2] }
-    : null;
+  if (match?.[1] && match[2] && privateAddress(match[1])) return { host: match[1], key: match[2] };
+  const extended =
+    /^focusloop-v2:([0-9.]{7,15}|-):([a-z0-9.-]{3,180}):([0-9a-f]{32}):([0-9a-f]{64})$/.exec(text);
+  if (!extended) return null;
+  const [, address, relay, room, key] = extended;
+  if (!address || !isRelayHost(relay) || !room || !key) return null;
+  if (address !== '-' && !privateAddress(address)) return null;
+  return { host: address === '-' ? undefined : address, relay, room, key };
 }
 
 /**

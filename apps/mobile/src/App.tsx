@@ -24,7 +24,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { parsePairing } from '@focusloop/phone-link';
 import { PREPARATION_MINUTES, preparationDue } from '@focusloop/shared-types';
 import { createCompanion } from './companion';
-import { connectPhone } from './connection';
+import { connectPhone, type PhoneStatus } from './connection';
 import { remind } from './notifications';
 import {
   THEME_OPTIONS,
@@ -35,6 +35,13 @@ import {
   type ThemePreference,
 } from './theme';
 
+const linkTitle = {
+  local: '● 已连接电脑 · 局域网',
+  relay: '● 已连接电脑 · 跨网络',
+  connecting: '正在连接电脑',
+  reconnecting: '正在重连电脑',
+  offline: '离线 · 重新扫码',
+} as const;
 const STORAGE = 'focusloop.round';
 const PAIRING = 'focusloop.pairing';
 const THEME_STORAGE = 'focusloop.theme';
@@ -155,7 +162,7 @@ function Timer({
   const timer = useRef<ReturnType<typeof createCompanion> | null>(null);
   const connection = useRef<ReturnType<typeof connectPhone>>(null);
   const [code, setCode] = useState('');
-  const [connected, setConnected] = useState(false);
+  const [link, setLink] = useState<PhoneStatus>('offline');
   const [scanning, setScanning] = useState(false);
   const reading = useRef(false);
   const [permission, ask] = useCameraPermissions();
@@ -215,7 +222,7 @@ function Timer({
     const client = connectPhone(code, {
       current: () => current.view().round,
       receive: current.receive,
-      status: setConnected,
+      state: setLink,
     });
     connection.current = client;
     return () => {
@@ -236,13 +243,41 @@ function Timer({
     setScanning(true);
   }
   async function pair(next: string) {
-    if (next && (!reading.current || !parsePairing(next))) return;
+    const invitation = parsePairing(next);
+    if (next && !reading.current) return;
+    if (next && !invitation) {
+      reading.current = false;
+      setScanning(false);
+      Alert.alert('无法识别配对码', '请在电脑首页打开「连接手机」，扫描当前显示的配对码。');
+      return;
+    }
     reading.current = false;
     setScanning(false);
+    if (invitation?.relay) {
+      const approved = await new Promise<boolean>((resolve) =>
+        Alert.alert(
+          '允许跨网络同步？',
+          '优先尝试局域网直连。直连失败时，将通过 ' +
+            invitation.relay +
+            ' 转发加密的计时状态。请核对电脑上显示的地址。',
+          [
+            { text: '取消', style: 'cancel', onPress: () => resolve(false) },
+            { text: '允许', onPress: () => resolve(true) },
+          ],
+          { cancelable: true, onDismiss: () => resolve(false) },
+        ),
+      );
+      if (!approved) return;
+    }
     try {
       if (next) await SecureStore.setItemAsync(PAIRING, next);
       else await SecureStore.deleteItemAsync(PAIRING);
-      setCode(next);
+      if (next && next === code) connection.current?.reconnect();
+      else {
+        connection.current?.close();
+        setLink('offline');
+        setCode(next);
+      }
     } catch {
       Alert.alert('无法更改配对', '请检查手机存储后重试。');
     }
@@ -260,7 +295,7 @@ function Timer({
     return (
       <View style={s.scanner}>
         <Text style={s.title}>扫描电脑上的配对码</Text>
-        <Text style={s.note}>电脑和手机连入同一个 Wi-Fi，在电脑首页点「连接手机」。</Text>
+        <Text style={s.note}>在电脑首页点「连接手机」，选择局域网或跨网络配对。</Text>
         <CameraView
           style={s.camera}
           barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
@@ -287,9 +322,7 @@ function Timer({
         </View>
         <View style={s.headerActions}>
           <Pressable accessibilityRole="button" style={s.headerAction} onPress={() => void scan()}>
-            <Text style={s.link}>
-              {connected ? '● 已连接电脑' : code ? '离线 · 重新扫码' : '连接电脑'}
-            </Text>
+            <Text style={s.link}>{code ? linkTitle[link] : '连接电脑'}</Text>
           </Pressable>
           {onAppearance && (
             <Pressable accessibilityRole="button" style={s.headerAction} onPress={onAppearance}>
@@ -422,7 +455,11 @@ function Timer({
       {!!code && (
         <View style={s.section}>
           <Text style={s.note}>
-            {connected ? '电脑和手机共用这次计时。' : '正在尝试重连，当前使用本机计时。'}
+            {link === 'relay' || link === 'local'
+              ? '电脑和手机共用这次计时。'
+              : parsePairing(code)?.relay
+                ? '正在重试连接。请检查双方网络和电脑中继状态，本机仍可计时。'
+                : '请确认手机和电脑能互相访问。若校园网限制直连，请尝试热点，或在已配置中继的电脑上启用跨网络配对后重新扫码。'}
             手机在后台断开连接时，可能仍会收到已安排的提醒。
           </Text>
           <Pressable onPress={() => void pair('')} hitSlop={10}>

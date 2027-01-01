@@ -95,6 +95,7 @@ export function parsePreparation(channel: string, value: unknown): PreparationCo
     command === 'focus' ||
     command === 'close' ||
     command === 'pair' ||
+    command === 'pair-relay' ||
     command === 'unpair' ||
     isPreparationMinutes(command)
   )

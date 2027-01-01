@@ -59,10 +59,30 @@ it('does not prompt during an existing task and handles a missing network locall
   expect(timer.view().qr).toBeNull();
 });
 it('validates IPC controls and exposes no arbitrary host or duration', () => {
-  for (const action of ['pair', 'open', 'focus', 'close', 'unpair', 1, 3, 5, 10, 15] as const) {
+  for (const action of [
+    'pair',
+    'pair-relay',
+    'open',
+    'focus',
+    'close',
+    'unpair',
+    1,
+    3,
+    5,
+    10,
+    15,
+  ] as const) {
     expect(parsePreparation('change', payload.preparation(action))).toBe(action);
   }
   for (const command of ['listen', '0.0.0.0', null, 0, 99, true, {}, '5']) {
     expect(() => parsePreparation('change', { command })).toThrow();
   }
+});
+
+it('requires desktop configuration before enabling relay pairing', async () => {
+  const { timer, data } = setup();
+  await expect(timer.command('pair-relay')).rejects.toThrow('Relay unavailable');
+  expect(timer.view().link).toBe('off');
+  expect(data.has('preparation:phone')).toBe(false);
+  timer.dispose();
 });

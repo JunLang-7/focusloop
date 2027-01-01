@@ -11,7 +11,7 @@ export interface Preparation {
 export const PREPARATION_MINUTES = [1, 3, 5, 10, 15] as const;
 export type PreparationMinutes = (typeof PREPARATION_MINUTES)[number];
 export type PreparationAction = 'open' | 'focus' | 'close' | PreparationMinutes;
-export type PreparationCommand = PreparationAction | 'pair' | 'unpair';
+export type PreparationCommand = PreparationAction | 'pair' | 'pair-relay' | 'unpair';
 export interface PreparationRecord {
   readonly openedAt: number;
   readonly focusedAt: number;
@@ -19,7 +19,9 @@ export interface PreparationRecord {
 export interface PreparationView {
   readonly round: Preparation;
   readonly history: readonly PreparationRecord[];
-  readonly link: 'off' | 'waiting' | 'connected' | 'unavailable';
+  readonly link: 'off' | 'waiting' | 'connected' | 'relay' | 'reconnecting' | 'unavailable';
+  readonly relayHost?: string;
+  readonly relayEnabled?: boolean;
   readonly qr: string | null;
 }
 
