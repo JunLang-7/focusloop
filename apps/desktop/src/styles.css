@@ -3811,20 +3811,20 @@ fl-focus.journey {
   border-radius: 12px;
   font-size: 11px;
   font-weight: 700;
-  color: #234eb0;
-  background: #deeaff;
+  color: color-mix(in srgb, var(--accent) 65%, var(--text));
+  background: color-mix(in srgb, var(--accent) 13%, var(--bg-elevated));
 }
 .file-type[data-format^='PPT'] {
-  color: #a03913;
-  background: #ffeadc;
+  color: color-mix(in srgb, var(--warn) 65%, var(--text));
+  background: color-mix(in srgb, var(--warn) 13%, var(--bg-elevated));
 }
 .file-type[data-format^='PDF'] {
-  color: #a02436;
-  background: #ffe3e8;
+  color: color-mix(in srgb, var(--danger) 65%, var(--text));
+  background: color-mix(in srgb, var(--danger) 13%, var(--bg-elevated));
 }
 .file-type[data-format^='XLS'] {
-  color: #146340;
-  background: #d6f6e7;
+  color: color-mix(in srgb, var(--ok) 65%, var(--text));
+  background: color-mix(in srgb, var(--ok) 13%, var(--bg-elevated));
 }
 .plan-now {
   display: flex;
@@ -3908,7 +3908,7 @@ fl-focus.journey {
   .focus-task--ready,
   .focus-task--complete,
   .focus-notice {
-    box-shadow: 0 8px 28px #19396709;
+    box-shadow: var(--shadow-sm);
   }
   .focus-task--ready .focus-task__action-row {
     margin-top: 22px;
