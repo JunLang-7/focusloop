@@ -467,3 +467,18 @@ it('does not repeat a minimize request for duplicate foreground samples', () => 
   expect(minimize).toHaveBeenCalledTimes(2);
   app.dispose();
 });
+it('does not reuse a previous foreground tab after switching away and back', () => {
+  const { app, tick } = fixture();
+  tick('chrome.exe');
+  app.browser('chrome', 'douyin.com');
+  tick('chrome.exe');
+  tick('editor.exe');
+  tick('chrome.exe');
+  expect(app.snapshot().usedMs['group:douyin']).toBe(1000);
+  expect(app.snapshot().usedMs['group:browsers']).toBe(2000);
+  expect(app.snapshot().connectedBrowsers).toContain('chrome');
+  app.browser('chrome', 'www.douyin.com');
+  tick('chrome.exe');
+  expect(app.snapshot().usedMs['group:douyin']).toBe(2000);
+  app.dispose();
+});

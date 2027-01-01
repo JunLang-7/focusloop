@@ -249,6 +249,11 @@ export function createUsage(
             return;
           }
           const browser = name === 'chrome.exe' ? 'chrome' : name === 'msedge.exe' ? 'edge' : '';
+          // Keep the extension heartbeat but invalidate site attribution on focus loss.
+          // A quick return may land on a different tab before its next report arrives.
+          for (const [source, tab] of tabs) {
+            if (source !== browser && tab.host) tabs.set(source, { host: '', at: tab.at });
+          }
           const policy = effective();
           if (dt > 0 && dt <= 2500) {
             const nearing = recordUsage(
