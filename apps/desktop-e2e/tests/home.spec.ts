@@ -152,6 +152,16 @@ test('the home page starts a session, browses courses, and takes material in', a
     await openHome();
     const runningTitle = (await currentCard.locator('h2').innerText()).trim();
     const beforeImport = await cards.count();
+    await expect(name).toBeHidden();
+    for (const file of ['notes.pdf', 'notes.docx', 'whiteboard.png']) {
+      await page
+        .getByTestId('import-pick-file')
+        .setInputFiles(resolve(__dirname, '../../desktop/electron/fixtures', file));
+      await expect(page.getByTestId('import-picked')).toContainText(file, { timeout: 30000 });
+      expect((await text.inputValue()).trim().length).toBeGreaterThan(0);
+      await expect(submit).toBeEnabled();
+      await page.getByTestId('import-clear-file').click();
+    }
 
     /*
      * 4. Choosing a file fills the form *from the file*: the name and the text both, so neither has
@@ -266,7 +276,7 @@ test('the home page starts a session, browses courses, and takes material in', a
       mimeType: 'text/plain',
       buffer: Buffer.from('# Outline\n\nSome text.\n'),
     });
-    await expect(notice).toHaveText('That file is not a .txt or .md file.');
+    await expect(notice).toHaveText('Choose a PDF, DOCX, image, text or Markdown file.');
 
     await page.getByTestId('import-pick-file').setInputFiles({
       name: 'huge.md',
@@ -377,7 +387,7 @@ test('the home page starts a session, browses courses, and takes material in', a
     const refusedDrop = await dragOf('outline.rst', '# Outline\n\nSome text.\n');
     await zone.dispatchEvent('dragover', { dataTransfer: refusedDrop });
     await zone.dispatchEvent('drop', { dataTransfer: refusedDrop });
-    await expect(notice).toHaveText('That file is not a .txt or .md file.');
+    await expect(notice).toHaveText('Choose a PDF, DOCX, image, text or Markdown file.');
     await expect(name).toHaveValue('dropped.md');
 
     /*

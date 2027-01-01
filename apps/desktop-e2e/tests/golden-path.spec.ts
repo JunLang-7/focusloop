@@ -1418,6 +1418,8 @@ test('the import form asks for a file name instead of failing on the channel', a
    */
   await expect(submit).toBeDisabled();
 
+  await expect(name).toBeHidden();
+  await window.locator('.paste-fallback summary').click();
   // Clearing the name is refused here, in words, rather than travelling to the main process and
   // coming back as a validation error naming the IPC channel.
   await name.fill('');
@@ -1462,7 +1464,7 @@ test('the import form asks for a file name instead of failing on the channel', a
    * the form no longer arrives holding a paragraph of the demo course, because importing that
    * paragraph made a second course called "Rotations" and taught nobody anything.
    */
-  await window.locator('.paste-fallback summary').click();
+
   await window
     .locator('.paste-fallback textarea')
     .fill('# Rotations\n\nA rotation restructures three nodes while preserving the order.\n');

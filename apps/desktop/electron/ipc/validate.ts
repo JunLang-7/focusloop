@@ -585,7 +585,7 @@ export function parseAnswerSourcePath(channel: string, value: unknown): AnswerSo
   if (path.length === 0 || path.length > 4096) {
     fail(channel, '"path" must be a non-empty path of at most 4096 characters');
   }
-  return { path };
+  return record['study'] === true ? { path, study: true } : { path };
 }
 
 export function parseAnswerQuiz(channel: string, value: unknown): QuizAnswerRequest {

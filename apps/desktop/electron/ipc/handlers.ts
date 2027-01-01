@@ -207,7 +207,7 @@ export function createHandlers(
     defineHandler({
       channel: IPC_CHANNELS.extractAnswerSource,
       parse: parseAnswerSourcePath,
-      handle: (request) => extractAnswerSource(request.path),
+      handle: (request) => extractAnswerSource(request.path, {}, request.study),
     }),
     defineHandler({
       channel: IPC_CHANNELS.listEvents,

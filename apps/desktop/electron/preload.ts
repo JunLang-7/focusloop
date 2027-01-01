@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron';
+import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import {
   IPC_CHANNELS,
   type AgentMemoryScope,
@@ -47,6 +47,11 @@ const api: FocusLoopApi = {
     ipcRenderer.invoke(IPC_CHANNELS.dispatchEvent, payload.dispatchEvent(request)),
   answerQuiz: (request) => ipcRenderer.invoke(IPC_CHANNELS.answerQuiz, payload.answerQuiz(request)),
   pickAnswerSource: () => ipcRenderer.invoke(IPC_CHANNELS.pickAnswerSource, payload.none()),
+  readStudyDocument: (file) =>
+    ipcRenderer.invoke(IPC_CHANNELS.extractAnswerSource, {
+      path: webUtils.getPathForFile(file),
+      study: true,
+    }),
   extractAnswerSource: (request) =>
     ipcRenderer.invoke(IPC_CHANNELS.extractAnswerSource, payload.answerSourcePath(request.path)),
   listEvents: (sessionId) =>

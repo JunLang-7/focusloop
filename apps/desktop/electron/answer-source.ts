@@ -47,6 +47,7 @@ export interface AnswerSourceDeps {
 export async function extractAnswerSource(
   path: string,
   deps: AnswerSourceDeps = {},
+  study = false,
 ): Promise<AnswerSourceResponse> {
   const name = basename(path);
   const kind = answerSourceKindOf(name);
@@ -66,7 +67,11 @@ export async function extractAnswerSource(
     return { source: null, refusal: { reason: 'unreadable', name } };
   }
 
-  const { text, truncated } = boundAnswerSourceText(raw);
+  if (study && Buffer.byteLength(raw, 'utf8') > 1048576)
+    return { source: null, refusal: { reason: 'too-big', name } };
+  const { text, truncated } = study
+    ? { text: raw.trim(), truncated: false }
+    : boundAnswerSourceText(raw);
   if (text === '') return { source: null, refusal: { reason: 'no-text', name } };
 
   const source: AnswerSourceResult = { path, name, kind, method, text, truncated };

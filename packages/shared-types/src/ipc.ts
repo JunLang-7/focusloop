@@ -251,6 +251,7 @@ export interface QuizAnswerResponse extends DispatchEventResponse {
 
 /** The path of a file the learner chose or dropped: the only input reading a file needs. */
 export interface AnswerSourceRequest {
+  readonly study?: true;
   readonly path: string;
 }
 
@@ -486,6 +487,7 @@ export interface FocusLoopApi {
    * pick it again from a dialog would be asking them to do the same thing twice. Nothing on screen types
    * a path — the picker is the only producer of one — and the file is read locally and never sent.
    */
+  readStudyDocument?(file: File): Promise<AnswerSourceResponse>;
   extractAnswerSource(request: AnswerSourceRequest): Promise<AnswerSourceResponse>;
   listEvents(sessionId: string): Promise<readonly LearningEvent[]>;
 

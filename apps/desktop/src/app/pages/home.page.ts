@@ -285,19 +285,20 @@ type ImportProblem = 'missing' | 'format' | 'empty-text';
           <p class="dropzone__notice" data-testid="import-pick-notice">{{ notice }}</p>
         }
 
-        <label class="field">
-          <span>{{ t('home.import.fileName') }}</span>
-          <input
-            type="text"
-            data-testid="import-file-name"
-            [placeholder]="t('home.import.placeholder')"
-            [value]="fileName()"
-            (input)="onFileName($event)"
-          />
-          <span class="muted small">{{ t('home.import.nameHint') }}</span>
-        </label>
         <details class="paste-fallback">
           <summary>{{ t('home.import.pasteSummary') }}</summary>
+          <label class="field">
+            <span>{{ t('home.import.fileName') }}</span>
+            <input
+              type="text"
+              data-testid="import-file-name"
+              [placeholder]="t('home.import.placeholder')"
+              [value]="fileName()"
+              (input)="onFileName($event)"
+            />
+            <span class="muted small">{{ t('home.import.nameHint') }}</span>
+          </label>
+
           <label class="field">
             <span>{{ t('home.import.content') }}</span>
             <textarea
@@ -329,7 +330,9 @@ type ImportProblem = 'missing' | 'format' | 'empty-text';
           >
             {{ t('home.import.action') }}
           </button>
-          @if (importProblem(); as problem) {
+          @if (reading()) {
+            <span role="status">{{ t('home.import.reading') }}</span>
+          } @else if (importProblem(); as problem) {
             <span class="muted small" data-testid="import-needs-name">{{
               t(PROBLEM_KEYS[problem])
             }}</span>
@@ -375,7 +378,8 @@ export class HomePage {
     if (!isImportableFileName(this.fileName())) return 'format';
     return this.content().trim().length === 0 ? 'empty-text' : null;
   });
-  protected readonly canImport = computed(() => this.importProblem() === null);
+  protected readonly reading = signal(false);
+  protected readonly canImport = computed(() => !this.reading() && this.importProblem() === null);
   protected readonly PROBLEM_KEYS: Record<ImportProblem, MessageKey> = {
     missing: 'home.import.needFileName',
     format: 'home.import.needFormat',
@@ -392,7 +396,8 @@ export class HomePage {
    */
   protected readonly picked = signal<{ name: string; size: string } | null>(null);
   /** The formats the chooser offers, and the size it accepts. Both stated on the zone itself. */
-  protected readonly ACCEPTED_TYPES = '.txt,.text,.md,.markdown,.mdx,text/plain,text/markdown';
+  protected readonly ACCEPTED_TYPES =
+    '.pdf,.docx,.png,.jpg,.jpeg,.webp,.bmp,.tif,.tiff,.txt,.text,.md,.markdown,.mdx,text/plain,text/markdown';
   protected readonly fileLimit = describeLimit(MATERIAL_FILE_MAX_BYTES);
 
   protected currentMeta(completed: number, total: number): string {
@@ -413,21 +418,60 @@ export class HomePage {
   }
 
   protected onFileName(event: Event): void {
+    this.readId++;
+    this.reading.set(false);
     this.fileName.set((event.target as HTMLInputElement).value);
   }
 
   protected onContent(event: Event): void {
+    this.readId++;
+    this.reading.set(false);
     this.content.set((event.target as HTMLTextAreaElement).value);
   }
 
-  /**
-   * Reads the picked file here, in the renderer.
-   *
-   * No IPC: `importMaterial(fileName, content)` takes text and always has, and an `<input
-   * type="file">` hands the renderer a `File` it can read itself. Opening the file in the main
-   * process would have meant a new channel, a filesystem read the renderer could aim, and a second
-   * place for translated words — all to reach the same two strings.
-   */
+  private readId = 0;
+  private async readMaterial(file: File): Promise<void> {
+    const id = ++this.readId;
+    this.reading.set(true);
+    this.pickNotice.set(null);
+    try {
+      if (!/\.(pdf|docx|png|jpe?g|webp|bmp|tiff?)$/i.test(file.name)) {
+        const result = await readImportFile(file);
+        if (id === this.readId) this.applyPickedFile(result, file.size);
+        return;
+      }
+      const response = await window.focusloop.readStudyDocument?.(file);
+      if (id !== this.readId) return;
+      const source = response?.source;
+      if (!source || source.truncated) {
+        const reason = response?.refusal?.reason;
+        this.pickNotice.set(
+          this.t(
+            reason === 'too-big'
+              ? 'home.import.largeDoc'
+              : reason === 'no-text'
+                ? 'home.import.noText'
+                : 'home.import.reject.unreadable',
+          ),
+        );
+        return;
+      }
+      this.applyPickedFile(
+        {
+          outcome: 'picked',
+          fileName: file.name.replace(/\.[^.]+$/, '.txt'),
+          content: source.text,
+        },
+        file.size,
+      );
+      this.picked.set({ name: file.name, size: describeBytes(file.size) });
+    } catch {
+      if (id === this.readId) this.pickNotice.set(this.t('home.import.reject.unreadable'));
+    } finally {
+      if (id === this.readId) this.reading.set(false);
+    }
+  }
+
   protected onPickFile(event: Event): void {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
@@ -438,7 +482,7 @@ export class HomePage {
      */
     input.value = '';
     if (file === undefined) return;
-    void readImportFile(file).then((result) => this.applyPickedFile(result, file.size));
+    void this.readMaterial(file);
   }
 
   /**
@@ -471,7 +515,7 @@ export class HomePage {
     this.dragging.set(false);
     const file = event.dataTransfer?.files?.[0];
     if (file === undefined) return;
-    void readImportFile(file).then((result) => this.applyPickedFile(result, file.size));
+    void this.readMaterial(file);
   }
 
   /**
@@ -480,6 +524,8 @@ export class HomePage {
    * the one thing here that can be worth keeping.
    */
   protected clearPicked(): void {
+    this.readId++;
+    this.reading.set(false);
     this.picked.set(null);
     this.content.set('');
     this.pickNotice.set(null);
