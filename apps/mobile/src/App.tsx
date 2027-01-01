@@ -22,7 +22,7 @@ import * as SecureStore from 'expo-secure-store';
 import * as Notifications from 'expo-notifications';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { parsePairing } from '@focusloop/phone-link';
-import { PREPARATION_MINUTES, preparationDue } from '@focusloop/shared-types';
+import { PREPARATION_MINUTES, preparationDue, readPreparation } from '@focusloop/shared-types';
 import { createCompanion } from './companion';
 import { connectPhone, type PhoneStatus } from './connection';
 import { remind } from './notifications';
@@ -151,6 +151,30 @@ export default function App() {
   );
 }
 
+// A missing key is a clean install. Never initialize over a failed or incomplete read.
+function readable(raw: string | null | undefined): raw is string | null {
+  if (raw === null) return true;
+  if (!raw) return false;
+  try {
+    const value = JSON.parse(raw);
+    return (
+      !!readPreparation(value?.round) &&
+      Array.isArray(value.history) &&
+      value.history.every(
+        (r: { openedAt: number; focusedAt: number } | null) =>
+          r &&
+          Number.isSafeInteger(r.openedAt) &&
+          r.openedAt >= 0 &&
+          Number.isSafeInteger(r.focusedAt) &&
+          r.focusedAt >= r.openedAt &&
+          r.focusedAt < 8_639_999_999_000_000,
+      )
+    );
+  } catch {
+    return false;
+  }
+}
+
 function Timer({
   s,
   onAppearance,
@@ -167,6 +191,8 @@ function Timer({
   const reading = useRef(false);
   const [permission, ask] = useCameraPermissions();
   const [exact, setExact] = useState(true);
+  const [readFailed, setReadFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [storageError, setStorageError] = useState(false);
   const [, refresh] = useState(0);
   useEffect(() => {
@@ -179,16 +205,17 @@ function Timer({
     };
     checkExact();
     void Promise.all([
-      AsyncStorage.getItem(STORAGE).catch(() => {
-        setStorageError(true);
-        return null;
-      }),
+      AsyncStorage.getItem(STORAGE).catch(() => undefined),
       SecureStore.getItemAsync(PAIRING).catch(() => {
         setStorageError(true);
         return null;
       }),
     ]).then(([raw, key]) => {
       if (!active) return;
+      if (!readable(raw)) {
+        setReadFailed(true);
+        return;
+      }
       timer.current = createCompanion(raw, {
         now: Date.now,
         save: (data) => AsyncStorage.setItem(STORAGE, data),
@@ -206,8 +233,7 @@ function Timer({
       if (state !== 'active') return;
       setNow(Date.now());
       checkExact();
-      timer.current?.act('open');
-      timer.current?.schedule();
+      if (timer.current?.view().round.closedAt === null) timer.current.schedule();
       connection.current?.reconnect();
     });
     return () => {
@@ -215,7 +241,7 @@ function Timer({
       clearInterval(interval);
       listener.remove();
     };
-  }, []);
+  }, [attempt]);
   useEffect(() => {
     const current = timer.current;
     if (!code || !current) return;
@@ -284,6 +310,22 @@ function Timer({
   }
 
   const app = timer.current;
+  if (readFailed)
+    return (
+      <View style={s.hero}>
+        <Text style={s.warning}>暂时无法读取记录，已暂停写入。</Text>
+        <Pressable
+          accessibilityRole="button"
+          style={s.button}
+          onPress={() => {
+            setReadFailed(false);
+            setAttempt((n) => n + 1);
+          }}
+        >
+          <Text style={s.buttonText}>重新读取</Text>
+        </Pressable>
+      </View>
+    );
   if (!app) return <Text style={s.note}>FocusLoop</Text>;
   const { round, history, notifications, saved } = app.view();
   const due = preparationDue(round);
@@ -299,7 +341,20 @@ function Timer({
         <CameraView
           style={s.camera}
           barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
-          onBarcodeScanned={({ data }) => void pair(data)}
+          onBarcodeScanned={({ data }) => {
+            if (!reading.current) return;
+            if (!parsePairing(data)) {
+              reading.current = false;
+              setScanning(false);
+              Alert.alert(
+                '这不是电脑配对码',
+                '请在电脑端 FocusLoop 首页点「连接手机」，再重新扫码。',
+                [{ text: '取消' }, { text: '重新扫码', onPress: () => void scan() }],
+              );
+              return;
+            }
+            void pair(data);
+          }}
         />
         <Pressable
           style={s.button}
@@ -339,18 +394,22 @@ function Timer({
           {round.closedAt === null
             ? duration(elapsed)
             : round.focusedAt !== null
-              ? duration(round.focusedAt - round.openedAt)
+              ? duration(round.closedAt - round.focusedAt)
               : '—'}
         </Text>
         <Text style={s.note}>
           {overdue
             ? '放下手机，先做第一步。'
             : waiting
-              ? '从 ' + clock(round.openedAt) + ' 开始计时，' + clock(due) + ' 提醒你'
+              ? notifications === false
+                ? '仅在应用内计时，到点请查看此页。'
+                : notifications === null
+                  ? '正在设置提醒…'
+                  : '从 ' + clock(round.openedAt) + ' 开始计时，' + clock(due) + ' 提醒你'
               : focused
                 ? '开始前用了 ' + duration(round.focusedAt! - round.openedAt)
                 : round.focusedAt !== null
-                  ? '本次专注前用时'
+                  ? '本次专注 · 准备用时 ' + duration(round.focusedAt - round.openedAt)
                   : '准备好时，再开始一次。'}
         </Text>
       </View>
