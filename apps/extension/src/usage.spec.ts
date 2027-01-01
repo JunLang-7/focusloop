@@ -139,9 +139,13 @@ it.each(['expiry', 'disconnect', 'disable'])(
         ],
       },
     ]);
+    const previousWrites = rules.mock.calls.length;
+    rules.mockRejectedValueOnce(new Error('temporary rule removal failure'));
     if (reason === 'disable') await toggle(false);
     if (reason === 'disconnect') ws.onclose?.(new Event('close') as CloseEvent);
     await vi.advanceTimersByTimeAsync(reason === 'expiry' ? 4000 : 0);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(rules.mock.calls.length).toBeGreaterThanOrEqual(previousWrites + 2);
     expect(rules.mock.lastCall).toEqual([{ removeRuleIds: [10001], addRules: [] }]);
   },
 );

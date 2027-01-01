@@ -44,10 +44,22 @@ export function startUsage(): void {
     writes = writes
       .then(async () => {
         if (!chrome.declarativeNetRequest) return;
-        await chrome.declarativeNetRequest.updateSessionRules({
-          removeRuleIds: [ruleId],
-          addRules: usageRules(domains),
-        });
+        const update = () =>
+          chrome.declarativeNetRequest.updateSessionRules({
+            removeRuleIds: [ruleId],
+            addRules: usageRules(domains),
+          });
+        // Session rules survive a bridge disconnect. Retry transient removal
+        // failures within this write so cleanup cannot erase a newer policy.
+        for (const delay of [0, 100, 300]) {
+          if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
+          try {
+            await update();
+            return;
+          } catch (error) {
+            if (domains.length || delay === 300) throw error;
+          }
+        }
       })
       .catch(() => {
         if (policy === domains && domains.length) void replace([]);
