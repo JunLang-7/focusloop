@@ -532,7 +532,9 @@ export const zh: Record<MessageKey, string> = {
   'usage.duplicate': '{target} 已有限额，可移除此无效旧规则。',
   'usage.repair': '更新规则',
   'usage.confirmRepair':
-    '将 {from} 的每日 {min} 分钟限额改为 {to}？抖音网站限额覆盖全部抖音相关域名。已用时间会计入限额，达到上限后将立即限制使用。',
+    '将 {from} 的每日 {min} 分钟限额改为 {to}？已用时间会计入限额，启用限时后可能立即生效。',
+  'usage.confirmSiteRepair':
+    '将 {from} 的每日 {min} 分钟限额改为 {to}？抖音网站限额覆盖全部抖音相关域名。已用时间会计入限额，启用限时后可能立即生效。',
   'usage.save': '设置限额',
   'usage.edit': '编辑',
   'usage.remove': '移除限额',

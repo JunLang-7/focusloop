@@ -594,7 +594,9 @@ const en = {
   'usage.duplicate': '{target} already has a limit. This inactive rule can be removed.',
   'usage.repair': 'Update rule',
   'usage.confirmRepair':
-    'Move the {min} min daily limit from {from} to {to}? Douyin site limits cover all related domains. Existing usage counts and may trigger immediate restrictions.',
+    'Move the {min} min daily limit from {from} to {to}? Existing usage counts. Restrictions may apply immediately when limits are enabled.',
+  'usage.confirmSiteRepair':
+    'Move the {min} min daily limit from {from} to {to}? Douyin site limits cover all related domains. Existing usage counts. Restrictions may apply immediately when limits are enabled.',
   'usage.save': 'Set limit',
   'usage.edit': 'Edit',
   'usage.remove': 'Remove limit',

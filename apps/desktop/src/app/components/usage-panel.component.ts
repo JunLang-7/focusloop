@@ -384,7 +384,7 @@ export class UsagePanelComponent implements OnInit, OnDestroy {
     if (
       limits &&
       window.confirm(
-        this.t('usage.confirmRepair', {
+        this.t(target === 'site:douyin.com' ? 'usage.confirmSiteRepair' : 'usage.confirmRepair', {
           from: this.label(key),
           to: this.label(target),
           min: String(settings.limits[key]),

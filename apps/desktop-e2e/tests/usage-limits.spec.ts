@@ -115,3 +115,57 @@ test('preview, confirm, revoke and copy a synthetic invitation without enabling 
     rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
   }
 });
+test('legacy rule repair respects cancellation, scope and existing limits while disabled', async () => {
+  const profile = mkdtempSync(join(tmpdir(), 'focusloop-alias-'));
+  const app = await electron.launch({
+    args: [resolve(__dirname, '../../desktop/dist/main/main.cjs'), '--user-data-dir=' + profile],
+    env: hermeticEnv(),
+  });
+  try {
+    const page = await app.firstWindow();
+    await page.getByTestId('course-card').first().waitFor();
+    const initial = {
+      'app:edge.exe': 7,
+      'site:v.iesdouyin.com': 15,
+      'app:抖音.exe': 5,
+      'app:douyin.exe': 20,
+    };
+    await page.evaluate(async (limits) => {
+      await window.focusloop.setUsage({ enabled: false, limits });
+      window.confirm = (message) => {
+        document.body.dataset.prompt = message;
+        return document.body.dataset.accept === 'yes';
+      };
+      location.hash = '#/more';
+    }, initial);
+    const settings = () => page.evaluate(async () => (await window.focusloop.getUsage()).settings);
+    const row = (text: string) => page.locator('fl-usage-panel .item').filter({ hasText: text });
+    await expect(row('抖音.exe').locator('button')).toHaveCount(1);
+    const update = row('v.iesdouyin.com').locator('button').first();
+    await update.click();
+    await expect(page.locator('body')).toHaveAttribute('data-prompt', /douyin\.com/);
+    expect(await settings()).toEqual({ enabled: false, limits: initial });
+    await page.evaluate(() => {
+      document.body.dataset.accept = 'yes';
+    });
+    await update.click();
+    await expect(row('v.iesdouyin.com')).toHaveCount(0);
+    await row('edge.exe').locator('button').first().click();
+    await expect(page.locator('body')).toHaveAttribute('data-prompt', /msedge\.exe/);
+    expect(await page.locator('body').getAttribute('data-prompt')).not.toMatch(/Douyin|抖音/i);
+    await expect
+      .poll(settings)
+      .toEqual({
+        enabled: false,
+        limits: {
+          'app:msedge.exe': 7,
+          'site:douyin.com': 15,
+          'app:抖音.exe': 5,
+          'app:douyin.exe': 20,
+        },
+      });
+  } finally {
+    await app.close();
+    rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
+  }
+});
