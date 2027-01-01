@@ -6,7 +6,7 @@ assumption that such a tool is only usable if it is obviously, verifiably privat
 ## The short version
 
 - No account. No sign-in. No telemetry. No analytics. No crash reporting. No ads.
-- No central server. Local timer pairing is off by default.
+- No central server. Phone timer pairing — local or via a self-configured encrypted relay — is off by default.
 - The desktop stores preparation records in its local SQLite database. The phone keeps its own history.
 - The optional model provider is off unless you supply a key yourself.
 - The browser extension cannot read page content, because it does not request permission to.
@@ -95,7 +95,9 @@ The desktop stores the current preparation timer, the last 20 completed preparat
 
 Choosing **Enable local pairing** starts a separate WebSocket listener on a private IPv4 interface on TCP port 47826. It stays enabled across launches until you turn it off. The phone uses the camera only to read a pairing QR locally. FocusLoop saves no image. The QR holds the address and a random shared secret. Keep it private. The desktop stores the secret in its SQLite profile and the phone uses SecureStore.
 
-Only the current round’s timestamps, including the previous close and last interval adjustment, and the reminder interval are exchanged. The socket uses fresh greetings and authenticated encrypted messages with XChaCha20-Poly1305. No course, material, transcript or history list is sent. Notifications are scheduled locally. Turning pairing off on desktop closes the listener and invalidates the code. Unpair on the phone to forget its copy. Clear history on each device separately. [Setup and limitations](phone-preparation.md).
+Cross-network pairing is also off by default and is only shown on desktop when `FOCUSLOOP_RELAY_HOST` is explicitly configured to a valid DNS hostname. Choosing **Enable cross-network pairing** opens an outbound WSS connection to `wss://<host>/focusloop/v1` using a separate random room identifier; on mobile, scanning a relay QR shows the relay hostname and asks for explicit approval before saving the invitation in SecureStore or connecting. The phone still tries LAN direct first and falls back to the relay only on timeout or failure (or when no LAN address is available). The desktop stores the active pairing credentials in its SQLite profile and stays enabled across launches until you turn pairing off (or change `FOCUSLOOP_RELAY_HOST`). The relay sees connection metadata and the random room identifier, matches one desktop and one phone in memory with no offline queue, and forwards only fresh greetings and encrypted timer frames — it never receives the pairing secret or plaintext timer state.
+
+Only the current round’s timestamps, including the previous close and last interval adjustment, and the reminder interval are exchanged. The socket uses fresh greetings and authenticated encrypted messages with XChaCha20-Poly1305. No course, material, transcript or history list is sent. Notifications are scheduled locally. Turning pairing off on desktop closes any local listener or relay connection and invalidates both the secret and room identifier. Unpair on the phone to forget its copy. Clear history on each device separately. [Setup and limitations](phone-preparation.md).
 
 ## The browser bridge
 
