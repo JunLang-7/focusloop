@@ -14,10 +14,28 @@ function setup(raw: string | null = null) {
   return { options, app };
 }
 
-it('keeps a deadline across app switches and a cold restart, then cancels when the desktop starts', async () => {
+it('starts idle and adopts an active peer round while keeping closed or active restores intact', async () => {
   const { app, options } = setup();
   await app.settled();
-  expect(options.remind).toHaveBeenCalledWith(400_000);
+  expect(options.remind).toHaveBeenCalledWith(null);
+  app.receive(startPreparation(80_000));
+  await app.settled();
+  expect(options.remind).toHaveBeenLastCalledWith(380_000);
+  const activeRestored = setup(options.save.mock.calls.at(-1)![0]);
+  await activeRestored.app.settled();
+  expect(activeRestored.options.remind).toHaveBeenCalledWith(380_000);
+  app.act('close');
+  await app.settled();
+  const closedRestored = setup(options.save.mock.calls.at(-1)![0]);
+  await closedRestored.app.settled();
+  expect(closedRestored.options.remind).toHaveBeenCalledWith(null);
+});
+
+it('keeps a deadline across app switches and a cold restart, then cancels when the desktop starts', async () => {
+  const { app, options } = setup();
+  app.act('open');
+  await app.settled();
+  expect(options.remind).toHaveBeenLastCalledWith(400_000);
   options.now.mockReturnValue(120_000);
   app.act('open');
   app.act(3);
@@ -30,11 +48,24 @@ it('keeps a deadline across app switches and a cold restart, then cancels when t
   await app.settled();
   expect(options.remind).toHaveBeenLastCalledWith(null);
   expect(app.view().history).toEqual([{ openedAt: 80_000, focusedAt: 130_000 }]);
-  expect(options.send).toHaveBeenCalledTimes(1);
+  expect(options.send).toHaveBeenCalledTimes(2);
+});
+
+it('restarts an active round from now without adding history', async () => {
+  const { app, options } = setup();
+  app.act('open');
+  await app.settled();
+  options.now.mockReturnValue(150_000);
+  app.act('restart');
+  await app.settled();
+  expect(app.view().round.openedAt).toBe(150_001);
+  expect(app.view().history).toEqual([]);
+  expect(options.remind).toHaveBeenLastCalledWith(450_001);
 });
 
 it('publishes an offline start and drains a pending permission request before cancellation', async () => {
   const { options, app } = setup();
+  await app.settled();
   let resolve!: () => void;
   options.remind.mockImplementationOnce(
     () =>
@@ -42,13 +73,14 @@ it('publishes an offline start and drains a pending permission request before ca
         resolve = () => r(true);
       }),
   );
+  app.act('open');
   await Promise.resolve();
   options.now.mockReturnValue(144_000);
   app.act('focus');
-  expect(options.send.mock.calls[0]?.[0]).toMatchObject({ focusedAt: 144_000 });
+  expect(options.send.mock.calls[1]?.[0]).toMatchObject({ focusedAt: 144_000 });
   resolve();
   await app.settled();
-  expect(options.remind.mock.calls).toEqual([[400_000], [null]]);
+  expect(options.remind.mock.calls).toEqual([[null], [400_000], [null]]);
   app.act('open');
   expect(app.view().round.focusedAt).toBe(144_000);
   app.act('close');
@@ -62,6 +94,7 @@ it('shows failures without losing the ability to start locally', async () => {
   const { options, app } = setup();
   options.save.mockRejectedValue(new Error('storage'));
   options.remind.mockResolvedValue(false);
+  app.act('open');
   await app.settled();
   expect(app.view()).toMatchObject({ saved: false, notifications: false });
   app.act('focus');

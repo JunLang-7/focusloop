@@ -19,7 +19,7 @@ interface CompanionOptions {
 /** Persist and schedule in transition order, including when a peer starts while permission is pending. */
 export function createCompanion(raw: string | null, options: CompanionOptions) {
   const { now, changed } = options;
-  let state = restorePreparation(raw, now());
+  let state = restorePreparation(raw);
   let notifications: boolean | null = null;
   let saved = true;
   let writes = Promise.resolve();

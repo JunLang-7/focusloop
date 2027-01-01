@@ -219,8 +219,6 @@ async function bootstrap(): Promise<void> {
       devServerUrl,
     });
     presence.installOn(window);
-    window.on('show', preparation.open);
-    window.on('restore', preparation.open);
     return window;
   };
 

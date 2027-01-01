@@ -10,7 +10,7 @@ export interface Preparation {
 }
 export const PREPARATION_MINUTES = [1, 3, 5, 10, 15] as const;
 export type PreparationMinutes = (typeof PREPARATION_MINUTES)[number];
-export type PreparationAction = 'open' | 'focus' | 'close' | PreparationMinutes;
+export type PreparationAction = 'open' | 'restart' | 'focus' | 'close' | PreparationMinutes;
 export type PreparationCommand = PreparationAction | 'pair' | 'pair-relay' | 'unpair';
 export interface PreparationRecord {
   readonly openedAt: number;
@@ -48,6 +48,17 @@ export function readPreparation(value: unknown): Preparation | null {
   return { openedAt, focusedAt, closedAt, minutes, configuredAt, previousClose };
 }
 
+export function idlePreparation(): Preparation {
+  return {
+    openedAt: 0,
+    focusedAt: null,
+    closedAt: 0,
+    minutes: 5,
+    configuredAt: 0,
+    previousClose: 0,
+  };
+}
+
 export function startPreparation(now: number): Preparation {
   return {
     openedAt: now,
@@ -75,6 +86,16 @@ export function changePreparation(
           closedAt: null,
           previousClose: round.closedAt,
         };
+  if (action === 'restart') {
+    const previousClose = round.closedAt ?? Math.max(now, round.focusedAt ?? round.openedAt);
+    return {
+      ...round,
+      openedAt: Math.max(now, previousClose + 1),
+      focusedAt: null,
+      closedAt: null,
+      previousClose,
+    };
+  }
   if (round.closedAt !== null) return round;
   const at = Math.max(now, round.focusedAt ?? round.openedAt);
   if (action === 'close') return { ...round, closedAt: at };
@@ -136,17 +157,14 @@ export function preparationLog(
   ].slice(0, 20);
 }
 
-export function restorePreparation(
-  raw: string | null,
-  now: number,
-): Pick<PreparationView, 'round' | 'history'> {
+export function restorePreparation(raw: string | null): Pick<PreparationView, 'round' | 'history'> {
   if (raw) {
     try {
       const { round, history } = JSON.parse(raw);
       const saved = readPreparation(round);
       if (saved && Array.isArray(history)) {
         return {
-          round: changePreparation(saved, 'open', now),
+          round: saved,
           history: history
             .filter((r) => time(r?.openedAt) && time(r?.focusedAt) && r.focusedAt >= r.openedAt)
             .slice(0, 20),
@@ -156,7 +174,7 @@ export function restorePreparation(
       /* A damaged local record must not prevent a fresh start. */
     }
   }
-  return { round: startPreparation(now), history: [] };
+  return { round: idlePreparation(), history: [] };
 }
 
 export const PREPARATION_NOTICE = {
