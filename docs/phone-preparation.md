@@ -46,3 +46,16 @@ pnpm --filter @focusloop/mobile run start
 1. 在手机选 1 分钟，切到另一个 App，等待本地提醒。打开后确认起点未重置。锁屏重复一次。
 2. 保持两端已连接，分别从手机和电脑开始专注。核对另一端的计时、提醒取消和历史用时。再在电脑开始一个课程的第一步。
 3. 手机断网后先开始，再联网重开应用。核对未重新计时。关闭电脑配对，确认手机显示离线，手机计时仍可使用。
+
+## Android 独立 Debug 验收
+
+在已安装项目依赖、JDK 21 和 Android SDK 的干净工作区，从仓库根目录运行以下命令。构建使用 Android 37.0、Build Tools 37.0.0、NDK 27.1.12297006 和 CMake 3.22.1，需设置 `ANDROID_HOME`。
+
+```sh
+pnpm --filter @focusloop/mobile run test
+bash apps/mobile/scripts/package-android-debug.sh arm64-v8a
+```
+
+安装 `apps/mobile/dist/FocusLoop-debug-arm64-v8a.apk`。x86_64 模拟器请将构建命令和文件名中的 `arm64-v8a` 换成 `x86_64`。启动图标名为 **FocusLoop Debug**，包名 `dev.focusloop.mobile.debug`，使用调试签名，应用数据与正式版分离。无需 Expo Go、Metro 或电脑网络。构建脚本临时修改 Expo 生成的原生文件，结束时恢复，避免与其他原生构建同时运行。
+
+只在测试设备上使用测试数据。先断网打开，允许通知，点「这次不计时」再点「再准备一次」获得清晰的计时起点。选 1 分钟后分别切到后台和锁屏，记录提醒的实际次数与到达时间。另开一轮，计时 20 秒时从 1 分钟切到 3 分钟，核对第 60 秒无提醒，第 180 秒附近只收到一次。记录是否允许准时提醒，以及手机是否启用省电模式。测试期间勿公开配对码或包含个人信息的通知截图。

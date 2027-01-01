@@ -57,3 +57,16 @@ it('cancels a later pending notification when joining an already overdue round',
   expect(notifications.cancelScheduledNotificationAsync).toHaveBeenCalledOnce();
   expect(notifications.scheduleNotificationAsync).not.toHaveBeenCalled();
 });
+
+it('uses one Android notification identifier when a deadline changes', async () => {
+  vi.mocked(notifications.getPermissionsAsync).mockResolvedValue({
+    granted: true,
+  } as notifications.NotificationPermissionsStatus);
+  const start = Date.now();
+  await remind(start + 60_000);
+  await remind(start + 180_000);
+  const calls = vi.mocked(notifications.scheduleNotificationAsync).mock.calls;
+  expect(calls).toHaveLength(2);
+  expect(calls[1]?.[0].identifier).toBe(calls[0]?.[0].identifier);
+  expect(calls[1]?.[0].trigger).toMatchObject({ date: new Date(start + 180_000) });
+});

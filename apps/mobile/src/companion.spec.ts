@@ -67,3 +67,51 @@ it('shows failures without losing the ability to start locally', async () => {
   app.act('focus');
   expect(app.view().round.focusedAt).toBe(100_000);
 });
+
+it('moves 1 minute to 3 from the original start, then cancels without adding history', async () => {
+  const { app, options } = setup();
+  app.act(1);
+  await app.settled();
+  expect(options.remind.mock.calls).toEqual([[160_000]]);
+  options.now.mockReturnValue(125_000);
+  app.act(3);
+  await app.settled();
+  expect(app.view().round.openedAt).toBe(100_000);
+  expect(options.remind).toHaveBeenLastCalledWith(280_000);
+  app.act('close');
+  await app.settled();
+  expect(options.remind).toHaveBeenLastCalledWith(null);
+  expect(app.view().history).toHaveLength(0);
+});
+
+it('restores a focused round exactly once after an offline start and repeated desktop sync', async () => {
+  const { app, options } = setup();
+  const peer = startPreparation(90_000);
+  app.receive(peer);
+  options.now.mockReturnValue(132_000);
+  app.act('focus');
+  await app.settled();
+  const { app: restarted, options: after } = setup(options.save.mock.calls.at(-1)![0]);
+  restarted.receive(peer);
+  restarted.receive(app.view().round);
+  restarted.receive(peer);
+  await restarted.settled();
+  expect(restarted.view().history).toEqual([{ openedAt: 90_000, focusedAt: 132_000 }]);
+  expect(after.remind.mock.calls).toEqual([[null]]);
+  expect(after.send).not.toHaveBeenCalled();
+});
+
+it('keeps cleared history empty through a peer close and cold restart', async () => {
+  const { app, options } = setup();
+  options.now.mockReturnValue(112_000);
+  app.act('focus');
+  const focused = app.view().round;
+  app.clearHistory();
+  app.receive(changePreparation(focused, 'close', 119_000));
+  await app.settled();
+  expect(app.view().history).toHaveLength(0);
+  const { app: restarted } = setup(options.save.mock.calls.at(-1)![0]);
+  restarted.receive(focused);
+  await restarted.settled();
+  expect(restarted.view().history).toHaveLength(0);
+});
