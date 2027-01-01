@@ -590,6 +590,11 @@ const en = {
   'usage.douyin': 'Douyin · app + web',
   'usage.target': 'Limit for',
   'usage.minutes': 'Minutes per day',
+  'usage.legacy': 'Inactive old rule. Time is tracked under {target}.',
+  'usage.duplicate': '{target} already has a limit. This inactive rule can be removed.',
+  'usage.repair': 'Update rule',
+  'usage.confirmRepair':
+    'Move the {min} min daily limit from {from} to {to}? Douyin site limits cover all related domains. Existing usage counts and may trigger immediate restrictions.',
   'usage.save': 'Set limit',
   'usage.edit': 'Edit',
   'usage.remove': 'Remove limit',

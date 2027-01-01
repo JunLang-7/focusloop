@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { douyinBreakdown, remainingSeconds, usageKey, usageRows } from './usage-view';
+import {
+  aliasTarget,
+  repairAlias,
+  douyinBreakdown,
+  remainingSeconds,
+  usageKey,
+  usageRows,
+} from './usage-view';
 
 describe('daily usage', () => {
   it('ranks exact durations and rounds remaining time up to the next second', () => {
@@ -83,4 +90,17 @@ it('matches executable aliases and never silently broadens a Douyin subdomain li
     expect(usageKey('site', host, 5)).toBeNull();
   expect(usageKey('site', 'douyin.com', 5)).toBe('site:douyin.com');
   expect(usageKey('site', 'notdouyin.com', 5)).toBe('site:notdouyin.com');
+});
+
+it('repairs legacy budgets only on request and preserves conflicting rules', () => {
+  const limits = { 'app:抖音.exe': 20, 'group:douyin': 30 };
+  expect(repairAlias(limits, 'app:抖音.exe')).toEqual({ 'app:douyin.exe': 20, 'group:douyin': 30 });
+  expect(limits['app:抖音.exe']).toBe(20);
+  expect(repairAlias({ ...limits, 'app:douyin.exe': 5 }, 'app:抖音.exe')).toBeNull();
+  expect(repairAlias({ 'site:v.iesdouyin.com': 10 }, 'site:v.iesdouyin.com')).toEqual({
+    'site:douyin.com': 10,
+  });
+  expect(aliasTarget('app:edge.exe')).toBe('app:msedge.exe');
+  for (const key of ['group:douyin', 'site:example.com', 'app:douyin.exe', 'site:douyin.com'])
+    expect(aliasTarget(key)).toBeNull();
 });

@@ -528,6 +528,11 @@ export const zh: Record<MessageKey, string> = {
   'usage.douyin': '抖音 · 应用与网站',
   'usage.target': '限额对象',
   'usage.minutes': '每天分钟数',
+  'usage.legacy': '旧规则未生效。计时对象为 {target}。',
+  'usage.duplicate': '{target} 已有限额，可移除此无效旧规则。',
+  'usage.repair': '更新规则',
+  'usage.confirmRepair':
+    '将 {from} 的每日 {min} 分钟限额改为 {to}？抖音网站限额覆盖全部抖音相关域名。已用时间会计入限额，达到上限后将立即限制使用。',
   'usage.save': '设置限额',
   'usage.edit': '编辑',
   'usage.remove': '移除限额',

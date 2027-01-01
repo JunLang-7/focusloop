@@ -57,3 +57,20 @@ export function douyinBreakdown(used: UsageSnapshot['usedMs']) {
   const remote = Math.max(0, (used['group:douyin'] ?? 0) - app - web);
   return { app, web, remote };
 }
+
+/** Old executable aliases never accrued time. Only move a rule after confirmation. */
+export function aliasTarget(key: string): string | null {
+  if (!key.startsWith('app:') && !key.startsWith('site:')) return null;
+  const target = usageKey(key.split(':')[0]!, key.slice(key.indexOf(':') + 1), 1);
+  if (target === key) return null;
+  if (!target && key.startsWith('site:') && usageSiteName(key.slice(5)) === 'douyin.com')
+    return 'site:douyin.com';
+  return target;
+}
+export function repairAlias(limits: Record<string, number>, key: string) {
+  const target = aliasTarget(key);
+  if (!target || limits[target] !== undefined || !limits[key]) return null;
+  const result = { ...limits, [target]: limits[key] };
+  delete result[key];
+  return result;
+}

@@ -9,7 +9,14 @@ import type {
 import { focusLoopApi } from '../core/app-state.service';
 import { I18nService, type MessageKey } from '../core/i18n/i18n.service';
 import { usageSiteName } from '@focusloop/shared-types';
-import { douyinBreakdown, remainingSeconds, usageKey, usageRows } from '../core/usage-view';
+import {
+  aliasTarget,
+  repairAlias,
+  douyinBreakdown,
+  remainingSeconds,
+  usageKey,
+  usageRows,
+} from '../core/usage-view';
 
 /** Local foreground totals, browser connectivity and daily limit controls. */
 @Component({
@@ -104,60 +111,22 @@ import { douyinBreakdown, remainingSeconds, usageKey, usageRows } from '../core/
             <p class="small muted">{{ t('usage.noBrowser') }}</p>
           }
           @for (row of visibleRows(); track row.key) {
-            <div class="line item small">
-              <strong
-                >{{ label(row.key) }}
-                @if (row.key === 'group:douyin' && (row.min || row.sec)) {
-                  <span class="muted" style="display:block;font-weight:400;margin-top:4px">{{
-                    breakdown()
-                  }}</span>
-                }
-                @if (row.limit) {
-                  <progress
-                    [attr.aria-label]="label(row.key)"
-                    [value]="row.min * 60 + row.sec"
-                    [max]="row.limit * 60"
-                  ></progress>
-                }
-              </strong>
-              <span class="amount">
-                {{ t('usage.time', { min: row.min.toString(), sec: row.sec.toString() }) }} /
-                {{ row.limit ? t('usage.limit', { min: row.limit.toString() }) : t('usage.free') }}
-                @let left = remaining(row);
-                @if (left !== null) {
-                  <div
-                    [style.color]="left === 0 ? 'var(--danger)' : left <= 60 ? 'var(--warn)' : null"
-                  >
-                    {{
-                      left === 0
-                        ? t('usage.exhausted')
-                        : t('usage.remaining', {
-                            min: floor(left / 60).toString(),
-                            sec: (left % 60).toString(),
-                          })
-                    }}
-                  </div>
-                }
-              </span>
-              <button
-                class="btn btn--small"
-                (click)="
-                  editor.open = true;
-                  edit(row.key, d.settings.limits[row.key]);
-                  duration.focus();
-                  duration.select()
-                "
-              >
-                {{ t(row.limit ? 'usage.edit' : 'usage.save') }}
-              </button>
-              @if (row.limit) {
-                @if (d.settings.enabled && row.limit <= 1435 && remaining(row) === 0) {
+            @if (row.limit && aliasTarget(row.key); as target) {
+              <div class="line item small">
+                <strong
+                  >{{ label(row.key) }} ·
+                  {{ t('usage.limit', { min: d.settings.limits[row.key]!.toString() }) }}</strong
+                >
+                @if (d.settings.limits[target]) {
+                  <span>{{ t('usage.duplicate', { target: label(target) }) }}</span>
+                } @else {
+                  <span>{{ t('usage.legacy', { target: label(target) }) }}</span>
                   <button
                     class="btn btn--small"
                     [disabled]="busy()"
-                    (click)="write(undefined, row.key)"
+                    (click)="repair(d.settings, row.key, target)"
                   >
-                    {{ t('usage.extend') }}
+                    {{ t('usage.repair') }}
                   </button>
                 }
                 <button
@@ -167,8 +136,78 @@ import { douyinBreakdown, remainingSeconds, usageKey, usageRows } from '../core/
                 >
                   {{ t('usage.remove') }}
                 </button>
-              }
-            </div>
+              </div>
+            } @else {
+              <div class="line item small">
+                <strong
+                  >{{ label(row.key) }}
+                  @if (row.key === 'group:douyin' && (row.min || row.sec)) {
+                    <span class="muted" style="display:block;font-weight:400;margin-top:4px">{{
+                      breakdown()
+                    }}</span>
+                  }
+                  @if (row.limit) {
+                    <progress
+                      [attr.aria-label]="label(row.key)"
+                      [value]="row.min * 60 + row.sec"
+                      [max]="row.limit * 60"
+                    ></progress>
+                  }
+                </strong>
+                <span class="amount">
+                  {{ t('usage.time', { min: row.min.toString(), sec: row.sec.toString() }) }} /
+                  {{
+                    row.limit ? t('usage.limit', { min: row.limit.toString() }) : t('usage.free')
+                  }}
+                  @let left = remaining(row);
+                  @if (left !== null) {
+                    <div
+                      [style.color]="
+                        left === 0 ? 'var(--danger)' : left <= 60 ? 'var(--warn)' : null
+                      "
+                    >
+                      {{
+                        left === 0
+                          ? t('usage.exhausted')
+                          : t('usage.remaining', {
+                              min: floor(left / 60).toString(),
+                              sec: (left % 60).toString(),
+                            })
+                      }}
+                    </div>
+                  }
+                </span>
+                <button
+                  class="btn btn--small"
+                  (click)="
+                    editor.open = true;
+                    edit(row.key, d.settings.limits[row.key]);
+                    duration.focus();
+                    duration.select()
+                  "
+                >
+                  {{ t(row.limit ? 'usage.edit' : 'usage.save') }}
+                </button>
+                @if (row.limit) {
+                  @if (d.settings.enabled && row.limit <= 1435 && remaining(row) === 0) {
+                    <button
+                      class="btn btn--small"
+                      [disabled]="busy()"
+                      (click)="write(undefined, row.key)"
+                    >
+                      {{ t('usage.extend') }}
+                    </button>
+                  }
+                  <button
+                    class="btn btn--small"
+                    [disabled]="busy()"
+                    (click)="remove(d.settings, row.key)"
+                  >
+                    {{ t('usage.remove') }}
+                  </button>
+                }
+              </div>
+            }
           }
           @if (rows().length > compact().length) {
             <button
@@ -339,6 +378,21 @@ import { douyinBreakdown, remainingSeconds, usageKey, usageRows } from '../core/
   `,
 })
 export class UsagePanelComponent implements OnInit, OnDestroy {
+  readonly aliasTarget = aliasTarget;
+  repair(settings: UsageSettings, key: string, target: string) {
+    const limits = repairAlias(settings.limits, key);
+    if (
+      limits &&
+      window.confirm(
+        this.t('usage.confirmRepair', {
+          from: this.label(key),
+          to: this.label(target),
+          min: String(settings.limits[key]),
+        }),
+      )
+    )
+      void this.write({ ...settings, limits });
+  }
   readonly remaining = remainingSeconds;
   readonly floor = Math.floor;
   readonly t = inject(I18nService).t;
