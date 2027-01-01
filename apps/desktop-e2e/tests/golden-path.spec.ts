@@ -877,7 +877,6 @@ test('a run of identical events is folded into one row', async () => {
 test('the intervention outcomes read as rows with a share and a sample size', async () => {
   await openMoreData(window);
 
-  await window.getByTestId('more-reports').locator('summary').click();
   const outcomes = window.locator('[data-testid="outcome-row"]');
   /*
    * Named rather than counted, because this is the one failure here that is not about the markup: with no
@@ -1807,7 +1806,6 @@ test('both remaining reasons are answered with a hint, and the dashboard reports
   }
 
   await openMoreData(window);
-  await window.getByTestId('more-reports').locator('summary').click();
   const row = window.locator('[data-testid="rescue-row"][data-action="HINT"]');
   await expect(row).toBeVisible();
   // Asking again on the same step inside the window is what the evaluator calls repeated help, so the
