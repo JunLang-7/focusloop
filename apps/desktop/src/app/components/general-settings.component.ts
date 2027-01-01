@@ -139,7 +139,11 @@ import { I18nService, LOCALE_LABELS } from '../core/i18n/i18n.service';
       <section class="general__row">
         <div>
           <h2 id="presence-title">{{ t('settings.presence') }}</h2>
-          <p id="presence-info">{{ t('settings.presenceHint') }} {{ t('more.presence.hint') }}</p>
+          <p id="presence-info">{{ t('settings.presenceHint') }}</p>
+          <details class="presence-info">
+            <summary>{{ t('practice.privacy') }}</summary>
+            <p>{{ t('more.presence.hint') }}</p>
+          </details>
         </div>
         <button
           type="button"
@@ -155,7 +159,7 @@ import { I18nService, LOCALE_LABELS } from '../core/i18n/i18n.service';
           <span></span>
         </button>
       </section>
-      <section class="general__row">
+      <section class="general__row companion-options">
         <div>
           @if (state.presenceMode() === 'tray') {
             <label
@@ -201,6 +205,7 @@ import { I18nService, LOCALE_LABELS } from '../core/i18n/i18n.service';
           }
           <button
             type="button"
+            class="btn btn--small"
             data-testid="presence-clear"
             [disabled]="state.busy()"
             (click)="state.clearPresenceLog()"

@@ -1,0 +1,44 @@
+.locale,
+.data__memory,
+.data__memory-rows {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.data__path {
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+  margin: 0;
+}
+.locale__options,
+.data__memory-rows li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+}
+.locale__options .btn {
+  min-height: 36px;
+}
+.data__memory {
+  margin-top: 10px;
+  padding-top: 22px;
+  border-top: 1px solid var(--border);
+}
+.data__memory-rows {
+  padding: 0;
+  list-style: none;
+  margin: 0;
+}
+.data__memory-rows li {
+  padding: 14px 16px;
+  background: var(--bg-soft);
+  border-radius: 12px;
+}
+.record-count {
+  padding: 3px 10px;
+  border-radius: 20px;
+  border: 1px solid var(--border);
+  font-weight: 600;
+}

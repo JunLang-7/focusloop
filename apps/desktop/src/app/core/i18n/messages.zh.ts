@@ -30,8 +30,7 @@ export const zh: Record<MessageKey, string> = {
   'settings.clock12': '12 小时制',
   'settings.materialHint': '在学习步骤旁显示原始材料。',
   'settings.presence': '后台陪伴模式',
-  'settings.presenceHint':
-    '默认关闭。开启后，关闭窗口时会话仍在托盘中运行，可收到恢复通知。可选的全局快捷键在其他应用中也生效。',
+  'settings.presenceHint': '关闭窗口后继续专注，离开后可收到返回提醒。',
   'settings.shortcutDisabled': '已停用',
   'settings.presenceMute': '关闭返回提醒',
   'settings.presenceClear': '清除陪伴记录',
@@ -212,7 +211,7 @@ export const zh: Record<MessageKey, string> = {
   // ---------------------------------------------------------------- 导入材料
   'section.show': '显示原文',
   'app.material': '原文',
-  'app.material.switch': '是否显示上传的原文',
+  'app.material.switch': '显示资料原文',
   'app.material.on': '显示',
   'app.material.off': '隐藏',
 
@@ -406,13 +405,28 @@ export const zh: Record<MessageKey, string> = {
   // 把总量直接说出来，省得学习者自己去把块加起来。
   'focus.plan.remaining': '还剩约 {time}',
   // 预计用时写在每一行上，所以这一行只需要说明方块和右边那个数字是什么。
-  'focus.plan.legend': '右侧是预计用时。',
+  'practice.privacy': '查看记录范围',
+  'practice.more': '再练一练 · 举一反三',
+  'practice.apply': '换一个生活场景。这个知识点能帮你解决什么问题？写出做法和原因。',
+  'practice.counter': '改变一个前提，原来的结论还成立吗？试着举一个反例。',
+  'practice.teach': '不用原文里的术语，向第一次接触它的人解释，再打一个比方。',
+  'practice.guideApply': '自查：说清楚场景、用到的规则，以及应用后的结果。',
+  'practice.guideCounter': '自查：指出改变的条件，再说明推理从哪一步开始失效。',
+  'practice.guideTeach': '自查：你的比方对应了哪些要素？又有哪些地方不完全一样？',
+  'practice.review': '自查提示',
+  'practice.next': '换个角度',
+  'practice.response': '写下你的想法，也可以口头回答',
+  'practice.temp': '仅供自练，离开这一步后不保留。',
+  'practice.now': '正在学',
+  'practice.upcoming': '接下来 · {count} 步',
+  'focus.plan.legend': '拖动调整顺序，点击开始可跳到该步。',
   'focus.plan.reorder': '重新排序 {title}',
   'focus.plan.gripHelp': '回车或空格键向下移，加 Shift 向上移；也可以用上下方向键，或者直接拖动。',
   'focus.plan.moved': '已把 {title} 移到第 {position} 位，共 {total} 项',
-  'focus.none.title': '还没开始学习',
-  'focus.none.body': '选门课就能开始。',
-  'focus.none.browse': '浏览课程',
+  'focus.none.first': '第一步 ·',
+  'focus.none.title': '今天想学什么？',
+  'focus.none.body': '先到首页导入一份资料。',
+  'focus.none.browse': '全部课程与资料导入',
 
   // ------------------------------------------------------------ dashboard
   'dashboard.eyebrow': '数据面板',

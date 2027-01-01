@@ -327,8 +327,13 @@ import {
             of it. A name field alone left "which file did it read?" to be inferred.
           -->
           <div class="dropzone__file" data-testid="import-picked">
-            <span class="dropzone__file-name" [title]="file.name">{{ file.name }}</span>
-            <span class="muted small">{{ file.size }}</span>
+            <span class="file-type" [attr.data-format]="extension(file.name)" aria-hidden="true">{{
+              extension(file.name)
+            }}</span>
+            <span class="file-info"
+              ><strong class="dropzone__file-name" [title]="file.name">{{ file.name }}</strong>
+              <span class="muted small">{{ file.size }}</span></span
+            >
             <button
               type="button"
               class="btn btn--small btn--ghost"
@@ -656,6 +661,9 @@ export class HomePage {
     void this.readMaterial(file);
   }
 
+  protected extension(name: string) {
+    return name.split('.').pop()?.toUpperCase() ?? '';
+  }
   protected clearPicked(): void {
     this.invalidatePlan();
     this.readId++;

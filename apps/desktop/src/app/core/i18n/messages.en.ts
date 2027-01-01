@@ -461,6 +461,21 @@ const en = {
   // The plan states the total so the learner does not have to add up the blocks.
   'focus.plan.remaining': 'about {time} left',
   // The estimate sits on every row, so the legend only has to say what the block and the number are.
+  'practice.privacy': 'What gets recorded',
+  'practice.more': 'Try a new example',
+  'practice.apply': 'Apply this idea to an everyday problem. What would you do and why?',
+  'practice.counter':
+    'Change one assumption. Does the conclusion still hold? Give a counterexample.',
+  'practice.teach': 'Explain it to a beginner without jargon. Include an analogy.',
+  'practice.guideApply': 'Check for a concrete setting, the rule you used and the outcome.',
+  'practice.guideCounter': 'Identify the changed condition and the first step that fails.',
+  'practice.guideTeach': 'Which parts of your analogy match the idea? Where does it break down?',
+  'practice.review': 'Review hints',
+  'practice.next': 'Another angle',
+  'practice.response': 'Write your thoughts or answer aloud',
+  'practice.temp': 'Practice only. Notes are discarded when you leave this step.',
+  'practice.now': 'Now',
+  'practice.upcoming': 'Up next · {count} steps',
   'focus.plan.legend': 'Each block is one task, and the minutes on its right are the estimate.',
   /*
    * Reordering the plan (#23). The name is the action, because a screen reader announces it out of
@@ -470,6 +485,7 @@ const en = {
   'focus.plan.gripHelp':
     'Enter or Space moves it down, with Shift up, or use the up and down arrow keys, or drag it.',
   'focus.plan.moved': 'Moved {title} to position {position} of {total}',
+  'focus.none.first': 'First step ·',
   'focus.none.title': 'No session running',
   'focus.none.body': 'Start a session from a course to enter the focus workspace.',
   'focus.none.browse': 'Browse courses',
