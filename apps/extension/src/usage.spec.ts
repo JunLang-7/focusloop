@@ -37,7 +37,7 @@ it.each(['expiry', 'disconnect', 'disable'])(
       alarms: { onAlarm: event },
       permissions: { contains: async () => true, onRemoved: event },
       windows: { getLastFocused: async () => win },
-      tabs: { query, update },
+      tabs: { query, update, get: async () => ({ ...tab }) },
       declarativeNetRequest: {
         updateSessionRules: rules,
         RuleActionType: { BLOCK: 'block' },
@@ -82,7 +82,13 @@ it.each(['expiry', 'disconnect', 'disable'])(
       host: 'a.douyin.com',
     });
     expect(update).toHaveBeenCalledWith(2, { url: 'blocked.html' });
+    // The tab navigates away between the initial query and enforcement.
+    const stale = { ...tab };
     tab.url = 'https://notdouyin.com';
+    query.mockResolvedValueOnce([stale]);
+    await tick();
+    expect(update).toHaveBeenCalledTimes(1);
+    policy(['douyin.com']);
     await tick();
     tab.active = false;
     tab.url = 'https://douyin.com';

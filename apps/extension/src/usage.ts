@@ -95,6 +95,23 @@ export function startUsage(): void {
       !domains.some((d) => host === d || host.endsWith('.' + d))
     )
       return;
+    // Never redirect a replacement page based on an earlier tab snapshot.
+    const current = await chrome.tabs.get(active.id).catch(() => undefined);
+    if (
+      !current?.active ||
+      current.windowId !== win.id ||
+      current.incognito ||
+      current.discarded ||
+      current.frozen ||
+      current.pendingUrl ||
+      hostname(current.url) !== host ||
+      socket !== ws ||
+      ws.readyState !== WebSocket.OPEN ||
+      sample !== sampleId ||
+      domains !== policy ||
+      Date.now() >= deadline
+    )
+      return;
     await chrome.tabs
       .update(active.id, { url: chrome.runtime.getURL('blocked.html') })
       .catch(() => {});
