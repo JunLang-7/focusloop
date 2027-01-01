@@ -69,7 +69,13 @@ const NOTICE_GAP = 16;
 @Component({
   selector: 'fl-focus',
   standalone: true,
-  imports: [PreparationComponent, TutorPanelComponent, FocusNoticeComponent, AgentPanelComponent, FlightComponent],
+  imports: [
+    PreparationComponent,
+    TutorPanelComponent,
+    FocusNoticeComponent,
+    AgentPanelComponent,
+    FlightComponent,
+  ],
   styles: [
     `
       :host(:has(.launch)) {
@@ -735,8 +741,7 @@ const NOTICE_GAP = 16;
               <div class="focus-plan__panel" id="focus-plan-panel">
                 @if (task(); as active) {
                   <div class="plan-now">
-                    <span>{{ t('practice.now') }}</span
-                    ><strong>{{ active.title }}</strong>
+                    <span>{{ t('practice.now') }}</span><strong>{{ active.title }}</strong>
                   </div>
                 }
                 @if (plan().blocks.length === 0) {
@@ -789,8 +794,10 @@ const NOTICE_GAP = 16;
                           (pointerup)="gripUp($event)"
                           (pointercancel)="gripCancel()"
                         ></button>
-                        <span class="plan__glyph" aria-hidden="true">{{ index + 1 }}</span
-                        ><span class="plan__title" [title]="block.title">{{ block.title }}</span
+                        <span class="plan__glyph" aria-hidden="true">{{ index + 1 }}</span><span
+                          class="plan__title"
+                          [title]="block.title"
+                          >{{ block.title }}</span
                         ><span class="muted small plan__estimate">{{
                           shortEstimate(block.minutes)
                         }}</span>

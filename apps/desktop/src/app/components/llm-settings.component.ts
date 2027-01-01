@@ -252,8 +252,7 @@ interface ProviderDraft {
                   </div>
                 }
                 <div class="llm-section-title">
-                  <span>{{ t('llm.otherModels') }}</span
-                  ><button
+                  <span>{{ t('llm.otherModels') }}</span><button
                     type="button"
                     class="btn btn--small"
                     data-testid="llm-add-model"
@@ -313,8 +312,7 @@ interface ProviderDraft {
                         class="btn btn--small"
                         (click)="confirmDelete.set(false)"
                       >
-                        {{ t('llm.cancel') }}</button
-                      ><button
+                        {{ t('llm.cancel') }}</button><button
                         type="button"
                         class="btn btn--small"
                         data-testid="llm-confirm-delete"
@@ -346,8 +344,7 @@ interface ProviderDraft {
             [title]="t(dirty() ? 'llm.saveFirst' : 'llm.testHint')"
             (click)="test()"
           >
-            {{ t('llm.test') }}</button
-          ><span class="muted small" data-testid="llm-verification">{{
+            {{ t('llm.test') }}</button><span class="muted small" data-testid="llm-verification">{{
             t(verified() ? 'llm.verified' : 'llm.unverified')
           }}</span>
         </div>
@@ -359,8 +356,7 @@ interface ProviderDraft {
             [disabled]="busy() || !canSave()"
             (click)="save(false)"
           >
-            {{ t('llm.saveOnly') }}</button
-          ><button
+            {{ t('llm.saveOnly') }}</button><button
             type="button"
             class="btn btn--primary"
             data-testid="llm-use"

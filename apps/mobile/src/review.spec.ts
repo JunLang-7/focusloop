@@ -38,6 +38,9 @@ vi.mock('react-native', () => ({
     },
   },
   Alert: { alert: m.alert },
+  Appearance: { setColorScheme: vi.fn() },
+  useColorScheme: () => 'light',
+  Modal: 'Modal',
   StyleSheet: { create: (v: any) => v },
   Platform: { OS: 'ios' },
   Image: 'Image',
@@ -62,13 +65,16 @@ vi.mock('expo-secure-store', () => ({
 }));
 vi.mock('expo-notifications', () => ({}));
 vi.mock('@react-native-async-storage/async-storage', () => ({
-  default: { getItem: m.read, setItem: m.writes },
+  default: {
+    getItem: (key: string) => (key === 'focusloop.theme' ? Promise.resolve(null) : m.read(key)),
+    setItem: m.writes,
+  },
 }));
 vi.mock('./connection', () => ({ connectPhone: vi.fn() }));
 vi.mock('./notifications', () => ({ remind: m.remind }));
 function render() {
   m.i = 0;
-  const timer = (App() as any).props.children.props.children[1].type;
+  const timer = (App() as any).props.children[0].props.children[1];
   const nodes: any[] = [];
   function walk(v: any): string {
     if (Array.isArray(v)) return v.map(walk).join('');
@@ -77,7 +83,7 @@ function render() {
     nodes.push({ ...v.props, label });
     return label;
   }
-  const text = walk(timer());
+  const text = walk(timer.type(timer.props));
   return {
     text,
     nodes,

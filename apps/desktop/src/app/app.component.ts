@@ -112,8 +112,11 @@ const PEEK_CLOSE_DELAY_MS = 150;
         </nav>
         <section class="today">
           <div class="today__head">
-            <span class="muted small">{{ t('app.today') }}</span
-            ><strong class="today__total" data-testid="today-total">{{ totalLabel() }}</strong>
+            <span class="muted small">{{ t('app.today') }}</span><strong
+              class="today__total"
+              data-testid="today-total"
+              >{{ totalLabel() }}</strong
+            >
           </div>
           @if (today(); as data) {
             @if (ribbon().length === 0) {
@@ -157,8 +160,9 @@ const PEEK_CLOSE_DELAY_MS = 150;
             >
               <span class="model-entry__state" [attr.data-state]="modelState()">{{
                 t(modelLabelKey())
-              }}</span
-              ><span class="muted small model-entry__name">{{ model()?.providerModel }}</span>
+              }}</span><span class="muted small model-entry__name">{{
+                model()?.providerModel
+              }}</span>
             </button>
           </div>
           <button
