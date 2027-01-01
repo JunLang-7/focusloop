@@ -421,7 +421,7 @@ function Timer({
                   ? '本次专注 · 准备用时 ' + duration(round.focusedAt - round.openedAt)
                   : skipped
                     ? '已取消本轮，准备好时再点「准备专注」。'
-                    : '点击「准备专注」后开始计时，将在 ' + round.minutes + ' 分钟后提醒你。'}
+                    : '准备时间 ' + round.minutes + ' 分钟，点「准备专注」开始计时。'}
         </Text>
       </View>
       {waiting && (

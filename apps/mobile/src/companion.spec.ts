@@ -105,7 +105,10 @@ it('moves 1 minute to 3 from the original start, then cancels without adding his
   const { app, options } = setup();
   app.act(1);
   await app.settled();
-  expect(options.remind.mock.calls).toEqual([[160_000]]);
+  expect(options.remind.mock.calls).toEqual([[null]]);
+  app.act('open');
+  await app.settled();
+  expect(options.remind.mock.calls).toEqual([[null], [160_000]]);
   options.now.mockReturnValue(125_000);
   app.act(3);
   await app.settled();
@@ -136,9 +139,11 @@ it('restores a focused round exactly once after an offline start and repeated de
 
 it('keeps cleared history empty through a peer close and cold restart', async () => {
   const { app, options } = setup();
+  app.act('open');
   options.now.mockReturnValue(112_000);
   app.act('focus');
   const focused = app.view().round;
+  expect(app.view().history).toHaveLength(1);
   app.clearHistory();
   app.receive(changePreparation(focused, 'close', 119_000));
   await app.settled();
@@ -147,4 +152,26 @@ it('keeps cleared history empty through a peer close and cold restart', async ()
   restarted.receive(focused);
   await restarted.settled();
   expect(restarted.view().history).toHaveLength(0);
+});
+
+it('keeps a restart and cancellation when the other device reconnects with stale data', async () => {
+  const phone = setup();
+  const desktop = setup();
+  desktop.app.act('open');
+  const stale = desktop.app.view().round;
+  phone.app.receive(stale);
+  phone.options.now.mockReturnValue(120_000);
+  phone.app.act('restart');
+  const restarted = phone.app.view().round;
+  desktop.app.receive(restarted);
+  expect(desktop.app.view().round).toEqual(restarted);
+  desktop.options.now.mockReturnValue(150_000);
+  desktop.app.act('close');
+  phone.app.receive(desktop.app.view().round);
+  phone.app.receive(stale);
+  phone.app.receive(restarted);
+  await phone.app.settled();
+  expect(phone.app.view().round.closedAt).toBe(150_000);
+  expect(phone.app.view().history).toEqual([]);
+  expect(phone.options.remind).toHaveBeenLastCalledWith(null);
 });
