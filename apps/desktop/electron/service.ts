@@ -285,6 +285,9 @@ export async function startBridge(
   try {
     service.bridge = await startBridgeServer({
       engine,
+      ...(process.env['FOCUSLOOP_E2E_HIDDEN'] === '1' && process.env['FOCUSLOOP_DEV'] === '1'
+        ? { port: 0 }
+        : {}),
       ...(typeof usage === 'number' ? { port: usage } : usage ? { usage } : {}),
     });
     service.store.setMeta('bridge_token', service.bridge.token);

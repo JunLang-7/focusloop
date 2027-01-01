@@ -558,6 +558,13 @@ const en = {
   'usage.inspect': 'Preview scope',
   'usage.join': 'Authorize sharing',
   'usage.pairFailed': 'Could not pair. Check the LAN address and invitation.',
+  'usage.auto':
+    'Track foreground apps automatically. Connect the extension to combine Douyin web and desktop time.',
+  'usage.noBrowser': 'Connect the extension to include websites.',
+  'usage.less': 'Show less',
+  'usage.all': 'All apps and sites',
+  'usage.custom': 'Custom limits',
+  'usage.reports': 'Study reports and connection details',
   'usage.title': 'Daily usage limits',
   'usage.running': 'Running',
   'usage.disabled': 'Disabled',

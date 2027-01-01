@@ -47,7 +47,7 @@ import { remainingSeconds, usageKey, usageRows } from '../core/usage-view';
         min-width: 0;
       }
       .item {
-        padding: 8px 0;
+        padding: 16px 0;
         border-top: 1px solid var(--border);
       }
       strong {
@@ -59,10 +59,14 @@ import { remainingSeconds, usageKey, usageRows } from '../core/usage-view';
       }
       progress {
         width: 100%;
-        height: 6px;
+        height: 9px;
+        display: block;
+        margin-top: 8px;
+        max-width: 32rem;
         accent-color: var(--accent);
       }
       summary {
+        padding: 5px 0;
         cursor: pointer;
       }
       details {
@@ -90,46 +94,15 @@ import { remainingSeconds, usageKey, usageRows } from '../core/usage-view';
           }
         </div>
         @if (data(); as d) {
-          <p class="small">{{ t('usage.connected') }} · {{ browsers() || t('usage.none') }}</p>
-          <form class="line small" (ngSubmit)="save(d.settings)">
-            <label
-              >{{ t('usage.target') }}
-              <select name="kind" [(ngModel)]="kind" (change)="name = ''">
-                <option value="app">{{ t('usage.app') }}</option>
-                <option value="site">{{ t('usage.site') }}</option>
-                <option value="group:browsers">{{ t('usage.browsers') }}</option>
-                <option value="group:douyin">{{ t('usage.douyin') }}</option>
-              </select>
-            </label>
-            @if (kind === 'app' || kind === 'site') {
-              <label
-                >{{ t(kind === 'app' ? 'usage.app' : 'usage.site') }}
-                <input
-                  name="target"
-                  [(ngModel)]="name"
-                  [placeholder]="kind === 'app' ? 'game.exe' : 'example.com'"
-                />
-              </label>
-            }
-            <label
-              >{{ t('usage.minutes') }}
-              <input
-                #duration
-                name="minutes"
-                type="number"
-                min="1"
-                max="1440"
-                step="1"
-                [(ngModel)]="minutes"
-              />
-            </label>
-            <button class="btn btn--primary" [disabled]="busy()">{{ t('usage.save') }}</button>
-          </form>
           @if (error(); as message) {
             <p role="alert">{{ t(message) }}</p>
           }
-          <p class="eyebrow">{{ t('usage.stats') }} · {{ d.day }}</p>
-          @for (row of rows(); track row.key) {
+          @if (!d.settings.enabled) {
+            <p class="small muted">{{ t('usage.auto') }}</p>
+          } @else if (!browsers()) {
+            <p class="small muted">{{ t('usage.noBrowser') }}</p>
+          }
+          @for (row of visibleRows(); track row.key) {
             <div class="line item small">
               <strong
                 >{{ label(row.key) }}
@@ -163,7 +136,10 @@ import { remainingSeconds, usageKey, usageRows } from '../core/usage-view';
               <button
                 class="btn btn--small"
                 (click)="
-                  edit(row.key, d.settings.limits[row.key]); duration.focus(); duration.select()
+                  editor.open = true;
+                  edit(row.key, d.settings.limits[row.key]);
+                  duration.focus();
+                  duration.select()
                 "
               >
                 {{ t(row.limit ? 'usage.edit' : 'usage.save') }}
@@ -188,6 +164,53 @@ import { remainingSeconds, usageKey, usageRows } from '../core/usage-view';
               }
             </div>
           }
+          @if (rows().length > compact().length) {
+            <button
+              class="btn btn--ghost"
+              [attr.aria-expanded]="expanded()"
+              (click)="expanded.set(!expanded())"
+            >
+              {{ t(expanded() ? 'usage.less' : 'usage.all') }}
+            </button>
+          }
+          <details #editor class="small" data-testid="usage-editor">
+            <summary>{{ t('usage.custom') }}</summary>
+            <p class="small">{{ t('usage.connected') }} · {{ browsers() || t('usage.none') }}</p>
+            <form class="line small" (ngSubmit)="save(d.settings)">
+              <label
+                >{{ t('usage.target') }}
+                <select name="kind" [(ngModel)]="kind" (change)="name = ''">
+                  <option value="app">{{ t('usage.app') }}</option>
+                  <option value="site">{{ t('usage.site') }}</option>
+                  <option value="group:browsers">{{ t('usage.browsers') }}</option>
+                  <option value="group:douyin">{{ t('usage.douyin') }}</option>
+                </select>
+              </label>
+              @if (kind === 'app' || kind === 'site') {
+                <label
+                  >{{ t(kind === 'app' ? 'usage.app' : 'usage.site') }}
+                  <input
+                    name="target"
+                    [(ngModel)]="name"
+                    [placeholder]="kind === 'app' ? 'game.exe' : 'example.com'"
+                  />
+                </label>
+              }
+              <label
+                >{{ t('usage.minutes') }}
+                <input
+                  #duration
+                  name="minutes"
+                  type="number"
+                  min="1"
+                  max="1440"
+                  step="1"
+                  [(ngModel)]="minutes"
+                />
+              </label>
+              <button class="btn btn--primary" [disabled]="busy()">{{ t('usage.save') }}</button>
+            </form>
+          </details>
         }
         @if (data()?.settings?.enabled) {
           <details class="small" data-testid="usage-pair" (toggle)="onPairToggle($event)">
@@ -311,6 +334,21 @@ export class UsagePanelComponent implements OnInit, OnDestroy {
     const d = this.data();
     return d ? usageRows(d) : [];
   });
+  readonly expanded = signal(false);
+  readonly compact = computed(() => {
+    const rows = this.rows();
+    const limited = rows.filter((row) => row.limit);
+    const top = rows
+      .filter(
+        (row) =>
+          !row.limit &&
+          (row.min || row.sec) &&
+          !['app:douyin.exe', 'site:douyin.com', 'group:browsers'].includes(row.key),
+      )
+      .slice(0, 3);
+    return [...limited, ...top];
+  });
+  readonly visibleRows = computed(() => (this.expanded() ? this.rows() : this.compact()));
   readonly browsers = computed(() =>
     Array.from(new Set(this.data()?.connectedBrowsers))
       .map((b) => (b === 'chrome' ? 'Chrome' : b === 'edge' ? 'Edge' : b))

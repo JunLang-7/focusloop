@@ -21,6 +21,8 @@ test('configure a combined Douyin budget without enabling collection, reopen and
       location.hash = '#/more';
     });
     const panel = page.locator('fl-usage-panel');
+    await expect(panel.locator('form')).toBeHidden();
+    await panel.getByTestId('usage-editor').locator('summary').click();
     await expect(panel.locator('select')).toHaveValue('group:douyin');
     await panel.locator('input[name=minutes]').fill('17');
     await panel.locator('form button').click();
@@ -39,7 +41,7 @@ test('configure a combined Douyin budget without enabling collection, reopen and
     const saved = reopened.locator('fl-usage-panel .item').filter({ hasText: /douyin|抖音/i });
     await expect(saved.locator('.amount')).toContainText('17');
     await saved.locator('button').last().click();
-    await expect(saved.locator('button')).toHaveCount(1);
+    await expect(saved).toHaveCount(0);
   } finally {
     await app.close();
     rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
