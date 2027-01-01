@@ -30,7 +30,7 @@ interface Options {
 /** Main-process ownership keeps the timer alive in the tray and independent of renderer reloads. */
 export function createPreparation(options: Options) {
   const { store, now } = options;
-  let { round, history } = restorePreparation(store.getMeta(TIMER_KEY), now());
+  let { round, history } = restorePreparation(store.getMeta(TIMER_KEY));
   let notified = Number(store.getMeta('preparation:notified'));
   let link: PreparationView['link'] = 'off';
   let qr: string | null = null;
@@ -179,8 +179,9 @@ export function createPreparation(options: Options) {
         room = undefined;
         store.setMeta(SECRET_KEY, '');
         publish();
-      } else if (action === 'open') open();
-      else update(changePreparation(round, action, now()));
+      } else if (action === 'open' || action === 'restart') {
+        if (!options.studying()) update(changePreparation(round, action, now()));
+      } else update(changePreparation(round, action, now()));
       return view();
     },
     tick() {
@@ -201,7 +202,7 @@ export function createPreparation(options: Options) {
       room = undefined;
       notified = 0;
       options.dismiss();
-      ({ round, history } = restorePreparation(null, now()));
+      ({ round, history } = restorePreparation(null));
       publish();
     },
     dispose() {

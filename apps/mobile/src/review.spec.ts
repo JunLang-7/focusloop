@@ -129,7 +129,7 @@ it.each([undefined, '{', '{}', ''])(
   },
 );
 it('shows actual focus duration after ending', async () => {
-  await open();
+  (await open()).press('准备专注');
   await vi.advanceTimersByTimeAsync(30000);
   render().press('开始专注');
   await vi.advanceTimersByTimeAsync(120000);
@@ -158,18 +158,24 @@ it('gives feedback for a wrong QR', async () => {
   expect(m.pair).toHaveBeenCalledWith('focusloop.pairing', code);
 });
 it('keeps explicit opt out on foreground', async () => {
-  (await open()).press('这次不计时');
+  (await open()).press('准备专注');
+  await vi.advanceTimersByTimeAsync(0);
+  render().press('取消准备');
   m.active('active');
   await vi.advanceTimersByTimeAsync(0);
   expect(m.remind).toHaveBeenLastCalledWith(null);
-  expect(render().text).toContain('再准备一次');
-  render().press('再准备一次');
+  expect(render().text).toContain('已取消本轮');
+  render().press('准备专注');
   await vi.advanceTimersByTimeAsync(0);
   expect(m.remind).toHaveBeenLastCalledWith(expect.any(Number));
 });
 it('does not claim a reminder when permission is denied', async () => {
   m.remind.mockResolvedValue(false);
-  const denied = await open();
+  const idle = await open();
+  expect(idle.text).not.toContain('提醒你');
+  idle.press('准备专注');
+  await vi.advanceTimersByTimeAsync(0);
+  const denied = render();
   expect(denied.text).not.toContain('提醒你');
   expect(denied.text).toContain('仅在应用内计时');
   m.remind.mockResolvedValue(true);

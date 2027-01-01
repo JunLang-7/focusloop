@@ -118,6 +118,7 @@ export function parsePreparation(channel: string, value: unknown): PreparationCo
   const { command } = asRecord(channel, value);
   if (
     command === 'open' ||
+    command === 'restart' ||
     command === 'focus' ||
     command === 'close' ||
     command === 'pair' ||

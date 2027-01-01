@@ -332,6 +332,7 @@ function Timer({
   const waiting = due !== null;
   const overdue = waiting && now >= due;
   const focused = round.closedAt === null && round.focusedAt !== null;
+  const skipped = round.openedAt > 0 && round.closedAt !== null && round.focusedAt === null;
   const elapsed = now - (round.focusedAt ?? round.openedAt);
   if (scanning)
     return (
@@ -388,14 +389,22 @@ function Timer({
       </View>
       <View style={s.hero}>
         <Text accessibilityLiveRegion="polite" style={[s.label, overdue && s.warning]}>
-          {overdue ? '该开始了' : waiting ? '准备专注' : focused ? '专注中' : '本次已结束'}
+          {overdue
+            ? '该开始了'
+            : waiting
+              ? '准备专注'
+              : focused
+                ? '专注中'
+                : round.focusedAt !== null
+                  ? '本次已结束'
+                  : '未开始准备'}
         </Text>
         <Text adjustsFontSizeToFit numberOfLines={1} style={s.time}>
           {round.closedAt === null
             ? duration(elapsed)
             : round.focusedAt !== null
               ? duration(round.closedAt - round.focusedAt)
-              : '—'}
+              : '00:00'}
         </Text>
         <Text style={s.note}>
           {overdue
@@ -410,37 +419,39 @@ function Timer({
                 ? '开始前用了 ' + duration(round.focusedAt! - round.openedAt)
                 : round.focusedAt !== null
                   ? '本次专注 · 准备用时 ' + duration(round.focusedAt - round.openedAt)
-                  : '准备好时，再开始一次。'}
+                  : skipped
+                    ? '已取消本轮，准备好时再点「准备专注」。'
+                    : '准备时间 ' + round.minutes + ' 分钟，点「准备专注」开始计时。'}
         </Text>
       </View>
       {waiting && (
-        <>
-          <View style={s.track}>
-            <View
-              style={[
-                s.fill,
-                {
-                  width: (Math.min(100, Math.max(0, (elapsed * 100) / (round.minutes * 60000))) +
-                    '%') as `${number}%`,
-                },
-                overdue && s.due,
-              ]}
-            />
-          </View>
-          <View style={s.picker}>
-            {PREPARATION_MINUTES.map((m) => (
-              <Pressable
-                key={m}
-                accessibilityRole="button"
-                accessibilityState={{ selected: m === round.minutes }}
-                style={[s.choice, m === round.minutes && s.selected]}
-                onPress={() => app.act(m)}
-              >
-                <Text style={m === round.minutes ? s.chosen : s.note}>{m} 分</Text>
-              </Pressable>
-            ))}
-          </View>
-        </>
+        <View style={s.track}>
+          <View
+            style={[
+              s.fill,
+              {
+                width: (Math.min(100, Math.max(0, (elapsed * 100) / (round.minutes * 60000))) +
+                  '%') as `${number}%`,
+              },
+              overdue && s.due,
+            ]}
+          />
+        </View>
+      )}
+      {!focused && (
+        <View style={s.picker}>
+          {PREPARATION_MINUTES.map((m) => (
+            <Pressable
+              key={m}
+              accessibilityRole="button"
+              accessibilityState={{ selected: m === round.minutes }}
+              style={[s.choice, m === round.minutes && s.selected]}
+              onPress={() => app.act(m)}
+            >
+              <Text style={m === round.minutes ? s.chosen : s.note}>{m} 分</Text>
+            </Pressable>
+          ))}
+        </View>
       )}
       <Pressable
         accessibilityRole="button"
@@ -448,13 +459,24 @@ function Timer({
         onPress={() => app.act(waiting ? 'focus' : focused ? 'close' : 'open')}
       >
         <Text style={s.buttonText}>
-          {waiting ? '开始专注' : focused ? '结束专注' : '再准备一次'}
+          {waiting
+            ? '开始专注'
+            : focused
+              ? '结束专注'
+              : round.focusedAt !== null
+                ? '再准备一次'
+                : '准备专注'}
         </Text>
       </Pressable>
       {waiting && (
-        <Pressable style={s.secondary} onPress={() => app.act('close')}>
-          <Text style={s.note}>这次不计时</Text>
-        </Pressable>
+        <View style={s.secondaryRow}>
+          <Pressable style={s.secondary} onPress={() => app.act('restart')}>
+            <Text style={s.note}>重新开始</Text>
+          </Pressable>
+          <Pressable style={s.secondary} onPress={() => app.act('close')}>
+            <Text style={s.note}>取消准备</Text>
+          </Pressable>
+        </View>
       )}
       {notifications === false && (
         <Pressable onPress={() => void Linking.openSettings()}>
@@ -509,7 +531,7 @@ function Timer({
         })}
       </View>
       <Text style={s.note}>
-        从打开 FocusLoop 到开始专注，切换应用和锁屏也计时。不会读取其他应用。
+        从点击「准备专注」到开始专注，切换应用和锁屏也计时。不会读取其他应用。
       </Text>
       {!!code && (
         <View style={s.section}>
@@ -608,7 +630,8 @@ function createStyles(colors: ThemeColors) {
       paddingVertical: 17,
     },
     buttonText: { fontSize: 18, color: colors.onButton, fontWeight: '700' },
-    secondary: { alignItems: 'center', paddingVertical: 10, marginTop: -12 },
+    secondaryRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 24 },
+    secondary: { alignItems: 'center', minHeight: 44, justifyContent: 'center' },
     section: { paddingVertical: 20, borderTopColor: colors.border, borderTopWidth: 1, gap: 16 },
     note: { fontSize: 14, color: colors.muted, lineHeight: 22 },
     link: { fontSize: 15, color: colors.accent, lineHeight: 22 },

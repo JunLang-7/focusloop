@@ -24,7 +24,7 @@ next step.
 
 ## Features
 
-- **[Preparation timer](docs/phone-preparation.md)** — opening FocusLoop starts a timer with a five-minute reminder. Pair an iPhone or Android phone on the same Wi-Fi to stop it from either device. The mobile companion currently uses Chinese.
+- **[Preparation timer](docs/phone-preparation.md)** — click **Start preparing** to start a timer with a configurable reminder (default 5 min), with **Restart** and **Cancel** controls. Pair an iPhone or Android phone on the same Wi-Fi to stop it from either device. The mobile companion currently uses Chinese.
 - **Micro tasks** — turn a course, or your own `.txt` / `.md` notes, into 3–5 tasks of a few minutes each.
 - **Focus sessions with live checkpoints** — the current concept, goal, what is mastered, what is unresolved, and the next best action are saved continuously.
 - **Interruption detection** — an 8-state, rule-based engine notices a lost window or an idle gap; nothing pops up while you are away.
