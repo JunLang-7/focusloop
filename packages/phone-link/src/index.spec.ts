@@ -36,3 +36,27 @@ it('accepts authenticated timer updates once on this connection only', () => {
   c.greet(a.hello);
   expect(c.decode(frame)).toBeNull();
 });
+
+it('reads an opt-in relay invitation without weakening local QR validation', () => {
+  const room = randomBytes(16).toString('hex');
+  const code = 'focusloop-v2:192.168.2.1:relay.example.org:' + room + ':' + key;
+  expect(parsePairing(code)).toEqual({
+    host: '192.168.2.1',
+    relay: 'relay.example.org',
+    room,
+    key,
+  });
+  expect(parsePairing(code.replace('192.168.2.1', '-'))?.host).toBeUndefined();
+  for (const relay of [
+    'user@relay.org',
+    'relay.org/path',
+    'localhost',
+    '127.0.0.1',
+    'a.org?key',
+    'relay.org:80',
+  ]) {
+    expect(parsePairing(code.replace('relay.example.org', relay))).toBeNull();
+  }
+  expect(parsePairing(code.replace('192.168.2.1', '8.8.8.8'))).toBeNull();
+  expect(parsePairing(code.replace(room, room.slice(1)))).toBeNull();
+});

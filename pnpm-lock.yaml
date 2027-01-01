@@ -206,6 +206,12 @@ importers:
       expo-secure-store:
         specifier: ~58.0.4
         version: 58.0.4(expo@58.1.5)
+      expo-splash-screen:
+        specifier: ~58.0.16
+        version: 58.0.16(expo@58.1.5)(typescript@5.9.3)
+      expo-system-ui:
+        specifier: ~58.0.7
+        version: 58.0.7(expo@58.1.5)(react-native@0.88.2(@babel/core@7.29.7)(@types/react@19.3.4)(react@19.3.0))
       react:
         specifier: 19.3.0
         version: 19.3.0
@@ -2384,6 +2390,9 @@ packages:
     resolution: {integrity: sha512-qdmrWtqwbywTUUUkIOGNYWQm/ZAGdpMEQVCjY4oBlvPdaF8SLxKhvqTX8jpPUTcJ2C6WIhDkmLEn66J0aaeBBA==}
     engines: {node: ^22.13.0 || ^24.3.0 || >= 26.0.0}
 
+  '@react-native/normalize-colors@0.88.1':
+    resolution: {integrity: sha512-2SAKiLyZRf+peBLkhhJWGY5vC26w1Uj9QBgUZvjAnOxjgeEKUGBE5riPS0R7+YoqSrRL0w8ucwZB4M+vvy9HMg==}
+
   '@react-native/normalize-colors@0.88.2':
     resolution: {integrity: sha512-mNyPIowOVF69TtapUamISRBdvUd5KHMlUhRz72837XoZyQkL/XM6X/oa7lMlSth+WyMlztPEiQtmWOiDK0UtlQ==}
 
@@ -3840,6 +3849,21 @@ packages:
   expo-server@58.1.2:
     resolution: {integrity: sha512-scpiqNAaRtWYfLIgRPECPg5qsclbLZrdGyVCZH7yFZPZBA1jEwxswyOqo6cNUlr0kfjL/4RpENldrvxYqvrJIg==}
     engines: {node: ^22.13.0 || ^24.3.0 || ^26.0.0 || >=27.0.0}
+
+  expo-splash-screen@58.0.16:
+    resolution: {integrity: sha512-CJhjQ9Qlu3PwV7E0T4ehrvKnSNLsIeMe2vZFd/NkqiEZuRd6l5tFjhxG83kccsqOLVToQPk8txpyBidHTHYCXg==}
+    peerDependencies:
+      expo: '*'
+
+  expo-system-ui@58.0.7:
+    resolution: {integrity: sha512-XxrMY93bT8MpZUlc6uRKzkeUoXhBi/Eq8j3qx2pjk0ARCV+0Ed1eqzmgxuAoKZ+10cyOZVSke5Hhi78NVFReuQ==}
+    peerDependencies:
+      expo: '*'
+      react-native: '*'
+      react-native-web: '*'
+    peerDependenciesMeta:
+      react-native-web:
+        optional: true
 
   expo@58.1.5:
     resolution: {integrity: sha512-vYxFVvTqlrVqWT2scyO9j2WHxRDIJoJ223puF88Q3CbhSoblrUHBrn9VYGT6vd5hjDvdN4OLCqk+HZvA3OrT9g==}
@@ -8542,6 +8566,8 @@ snapshots:
 
   '@react-native/js-polyfills@0.88.2': {}
 
+  '@react-native/normalize-colors@0.88.1': {}
+
   '@react-native/normalize-colors@0.88.2': {}
 
   '@react-native/virtualized-lists@0.88.2(@types/react@19.3.4)(react-native@0.88.2(@babel/core@7.29.7)(@types/react@19.3.4)(react@19.3.0))(react@19.3.0)':
@@ -10196,6 +10222,25 @@ snapshots:
       expo: 58.1.5(@babel/core@7.29.7)(@expo/dom-webview@58.0.2)(react-native@0.88.2(@babel/core@7.29.7)(@types/react@19.3.4)(react@19.3.0))(react@19.3.0)(typescript@5.9.3)
 
   expo-server@58.1.2: {}
+
+  expo-splash-screen@58.0.16(expo@58.1.5)(typescript@5.9.3):
+    dependencies:
+      '@expo/config-plugins': 58.0.15(typescript@5.9.3)
+      '@expo/image-utils': 0.12.7(typescript@5.9.3)
+      expo: 58.1.5(@babel/core@7.29.7)(@expo/dom-webview@58.0.2)(react-native@0.88.2(@babel/core@7.29.7)(@types/react@19.3.4)(react@19.3.0))(react@19.3.0)(typescript@5.9.3)
+      xml2js: 0.6.0
+    transitivePeerDependencies:
+      - supports-color
+      - typescript
+
+  expo-system-ui@58.0.7(expo@58.1.5)(react-native@0.88.2(@babel/core@7.29.7)(@types/react@19.3.4)(react@19.3.0)):
+    dependencies:
+      '@react-native/normalize-colors': 0.88.1
+      debug: 4.4.3(supports-color@7.2.0)
+      expo: 58.1.5(@babel/core@7.29.7)(@expo/dom-webview@58.0.2)(react-native@0.88.2(@babel/core@7.29.7)(@types/react@19.3.4)(react@19.3.0))(react@19.3.0)(typescript@5.9.3)
+      react-native: 0.88.2(@babel/core@7.29.7)(@types/react@19.3.4)(react@19.3.0)
+    transitivePeerDependencies:
+      - supports-color
 
   expo@58.1.5(@babel/core@7.29.7)(@expo/dom-webview@58.0.2)(react-native@0.88.2(@babel/core@7.29.7)(@types/react@19.3.4)(react@19.3.0))(react@19.3.0)(typescript@5.9.3):
     dependencies:

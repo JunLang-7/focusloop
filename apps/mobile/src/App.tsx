@@ -2,15 +2,18 @@ import icon from '../../desktop/resources/icon.png';
 import { useEffect, useRef, useState } from 'react';
 import {
   Alert,
+  Appearance,
   AppState,
   Image,
   Linking,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
   StatusBar,
   StyleSheet,
   Text,
+  useColorScheme,
   View,
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
@@ -21,11 +24,27 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { parsePairing } from '@focusloop/phone-link';
 import { PREPARATION_MINUTES, preparationDue } from '@focusloop/shared-types';
 import { createCompanion } from './companion';
-import { connectPhone } from './connection';
+import { connectPhone, type PhoneStatus } from './connection';
 import { remind } from './notifications';
+import {
+  THEME_OPTIONS,
+  palettes,
+  readTheme,
+  resolveTheme,
+  type ThemeColors,
+  type ThemePreference,
+} from './theme';
 
+const linkTitle = {
+  local: '● 已连接电脑 · 局域网',
+  relay: '● 已连接电脑 · 跨网络',
+  connecting: '正在连接电脑',
+  reconnecting: '正在重连电脑',
+  offline: '离线 · 重新扫码',
+} as const;
 const STORAGE = 'focusloop.round';
 const PAIRING = 'focusloop.pairing';
+const THEME_STORAGE = 'focusloop.theme';
 const two = (n: number) => String(n).padStart(2, '0');
 function duration(ms: number) {
   const s = Math.floor(Math.max(ms, 0) / 1000);
@@ -39,22 +58,111 @@ function clock(time: number) {
 }
 
 export default function App() {
+  const [preference, setPreference] = useState<ThemePreference | null>(null);
+  const [appearanceOpen, setAppearanceOpen] = useState(false);
+  const [themeError, setThemeError] = useState(false);
+  const themeWrites = useRef(Promise.resolve());
+  const system = useColorScheme();
+  const selected = preference ?? 'system';
+  const scheme = resolveTheme(selected, system);
+  const s = themeStyles[scheme];
+
+  useEffect(() => {
+    let active = true;
+    void AsyncStorage.getItem(THEME_STORAGE).then(
+      (raw) => {
+        if (active) setPreference(readTheme(raw));
+      },
+      () => {
+        if (active) setPreference('system');
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (preference) Appearance.setColorScheme(preference === 'system' ? 'unspecified' : preference);
+  }, [preference]);
+
+  function selectTheme(next: ThemePreference) {
+    setPreference(next);
+    setThemeError(false);
+    const save = themeWrites.current
+      .then(() => AsyncStorage.setItem(THEME_STORAGE, next))
+      .catch(() => {
+        if (themeWrites.current === save) setThemeError(true);
+      });
+    themeWrites.current = save;
+  }
+
   return (
     <SafeAreaProvider>
       <SafeAreaView style={s.page}>
-        <StatusBar barStyle="light-content" />
-        <Timer />
+        <StatusBar barStyle={scheme === 'dark' ? 'light-content' : 'dark-content'} />
+        <Timer s={s} onAppearance={preference ? () => setAppearanceOpen(true) : undefined} />
       </SafeAreaView>
+      <Modal
+        visible={appearanceOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setAppearanceOpen(false)}
+      >
+        <SafeAreaView style={s.modalBackdrop}>
+          <ScrollView contentContainerStyle={s.modalContent} bounces={false}>
+            <View style={s.modalCard} accessibilityViewIsModal>
+              <View style={s.row}>
+                <Text accessibilityRole="header" style={s.title}>
+                  显示模式
+                </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => setAppearanceOpen(false)}
+                  style={s.headerAction}
+                >
+                  <Text style={s.link}>完成</Text>
+                </Pressable>
+              </View>
+              <View accessibilityRole="radiogroup" style={s.appearanceOptions}>
+                {THEME_OPTIONS.map(({ value, label }) => (
+                  <Pressable
+                    key={value}
+                    accessibilityRole="radio"
+                    accessibilityState={{ checked: value === selected }}
+                    onPress={() => selectTheme(value)}
+                    style={[s.appearanceOption, value === selected && s.selected]}
+                  >
+                    <Text style={value === selected ? s.chosen : s.appearanceLabel}>{label}</Text>
+                    {value === selected && (
+                      <Text importantForAccessibility="no" style={s.chosen}>
+                        ✓
+                      </Text>
+                    )}
+                  </Pressable>
+                ))}
+              </View>
+              {themeError && <Text style={s.warning}>外观设置暂时无法保存。</Text>}
+            </View>
+          </ScrollView>
+        </SafeAreaView>
+      </Modal>
     </SafeAreaProvider>
   );
 }
 
-function Timer() {
+function Timer({
+  s,
+  onAppearance,
+}: {
+  s: ReturnType<typeof createStyles>;
+  onAppearance?: () => void;
+}) {
   const [now, setNow] = useState(Date.now);
   const timer = useRef<ReturnType<typeof createCompanion> | null>(null);
   const connection = useRef<ReturnType<typeof connectPhone>>(null);
   const [code, setCode] = useState('');
-  const [connected, setConnected] = useState(false);
+  const [link, setLink] = useState<PhoneStatus>('offline');
   const [scanning, setScanning] = useState(false);
   const reading = useRef(false);
   const [permission, ask] = useCameraPermissions();
@@ -114,7 +222,7 @@ function Timer() {
     const client = connectPhone(code, {
       current: () => current.view().round,
       receive: current.receive,
-      status: setConnected,
+      state: setLink,
     });
     connection.current = client;
     return () => {
@@ -135,13 +243,41 @@ function Timer() {
     setScanning(true);
   }
   async function pair(next: string) {
-    if (next && (!reading.current || !parsePairing(next))) return;
+    const invitation = parsePairing(next);
+    if (next && !reading.current) return;
+    if (next && !invitation) {
+      reading.current = false;
+      setScanning(false);
+      Alert.alert('无法识别配对码', '请在电脑首页打开「连接手机」，扫描当前显示的配对码。');
+      return;
+    }
     reading.current = false;
     setScanning(false);
+    if (invitation?.relay) {
+      const approved = await new Promise<boolean>((resolve) =>
+        Alert.alert(
+          '允许跨网络同步？',
+          '优先尝试局域网直连。直连失败时，将通过 ' +
+            invitation.relay +
+            ' 转发加密的计时状态。请核对电脑上显示的地址。',
+          [
+            { text: '取消', style: 'cancel', onPress: () => resolve(false) },
+            { text: '允许', onPress: () => resolve(true) },
+          ],
+          { cancelable: true, onDismiss: () => resolve(false) },
+        ),
+      );
+      if (!approved) return;
+    }
     try {
       if (next) await SecureStore.setItemAsync(PAIRING, next);
       else await SecureStore.deleteItemAsync(PAIRING);
-      setCode(next);
+      if (next && next === code) connection.current?.reconnect();
+      else {
+        connection.current?.close();
+        setLink('offline');
+        setCode(next);
+      }
     } catch {
       Alert.alert('无法更改配对', '请检查手机存储后重试。');
     }
@@ -159,7 +295,7 @@ function Timer() {
     return (
       <View style={s.scanner}>
         <Text style={s.title}>扫描电脑上的配对码</Text>
-        <Text style={s.note}>电脑和手机连入同一个 Wi-Fi，在电脑首页点「连接手机」。</Text>
+        <Text style={s.note}>在电脑首页点「连接手机」，选择局域网或跨网络配对。</Text>
         <CameraView
           style={s.camera}
           barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
@@ -184,11 +320,16 @@ function Timer() {
           <Image source={icon} style={s.icon} />
           <Text style={s.title}>FocusLoop</Text>
         </View>
-        <Pressable accessibilityRole="button" onPress={() => void scan()} hitSlop={10}>
-          <Text style={s.link}>
-            {connected ? '● 已连接电脑' : code ? '离线 · 重新扫码' : '连接电脑'}
-          </Text>
-        </Pressable>
+        <View style={s.headerActions}>
+          <Pressable accessibilityRole="button" style={s.headerAction} onPress={() => void scan()}>
+            <Text style={s.link}>{code ? linkTitle[link] : '连接电脑'}</Text>
+          </Pressable>
+          {onAppearance && (
+            <Pressable accessibilityRole="button" style={s.headerAction} onPress={onAppearance}>
+              <Text style={s.link}>外观</Text>
+            </Pressable>
+          )}
+        </View>
       </View>
       <View style={s.hero}>
         <Text accessibilityLiveRegion="polite" style={[s.label, overdue && s.warning]}>
@@ -314,7 +455,11 @@ function Timer() {
       {!!code && (
         <View style={s.section}>
           <Text style={s.note}>
-            {connected ? '电脑和手机共用这次计时。' : '正在尝试重连，当前使用本机计时。'}
+            {link === 'relay' || link === 'local'
+              ? '电脑和手机共用这次计时。'
+              : parsePairing(code)?.relay
+                ? '正在重试连接。请检查双方网络和电脑中继状态，本机仍可计时。'
+                : '请确认手机和电脑能互相访问。若校园网限制直连，请尝试热点，或在已配置中继的电脑上启用跨网络配对后重新扫码。'}
             手机在后台断开连接时，可能仍会收到已安排的提醒。
           </Text>
           <Pressable onPress={() => void pair('')} hitSlop={10}>
@@ -326,62 +471,94 @@ function Timer() {
   );
 }
 
-const s = StyleSheet.create({
-  page: { flex: 1, backgroundColor: '#10141c' },
-  scroll: {
-    paddingHorizontal: 24,
-    paddingTop: 20,
-    paddingBottom: 40,
-    gap: 18,
-    maxWidth: 550,
-    width: '100%',
-    alignSelf: 'center',
-  },
-  row: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  brand: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  icon: { width: 30, height: 30 },
-  title: { fontSize: 18, fontWeight: '600', color: '#f1f5fc' },
-  label: { fontSize: 18, color: '#94bfff', fontWeight: '600' },
-  hero: { alignItems: 'center', paddingTop: 42, paddingBottom: 14, gap: 10 },
-  time: {
-    fontSize: 87,
-    fontWeight: '500',
-    fontVariant: ['tabular-nums'],
-    color: '#f5f8ff',
-    letterSpacing: -3,
-  },
-  track: { height: 5, borderRadius: 4, overflow: 'hidden', backgroundColor: '#2a3242' },
-  fill: { height: 5, borderRadius: 4, backgroundColor: '#85b0ff' },
-  picker: { flexDirection: 'row', gap: 6, marginBottom: 10 },
-  choice: {
-    flex: 1,
-    paddingVertical: 12,
-    alignItems: 'center',
-    backgroundColor: '#1e2532',
-    borderRadius: 12,
-  },
-  selected: { backgroundColor: '#2a4266' },
-  chosen: { color: '#bcdbff', fontWeight: '600', lineHeight: 22 },
-  button: {
-    alignItems: 'center',
-    backgroundColor: '#91bbff',
-    borderRadius: 16,
-    paddingVertical: 17,
-  },
-  buttonText: { fontSize: 18, color: '#0c1a33', fontWeight: '700' },
-  secondary: { alignItems: 'center', paddingVertical: 10, marginTop: -12 },
-  section: { paddingVertical: 20, borderTopColor: '#2a3242', borderTopWidth: 1, gap: 16 },
-  note: { fontSize: 14, color: '#a6b2c6', lineHeight: 22 },
-  link: { fontSize: 15, color: '#99c2ff', lineHeight: 22 },
-  record: { fontSize: 16, color: '#f5f8ff', fontVariant: ['tabular-nums'] },
-  warning: { color: '#ffca7a' },
-  due: { backgroundColor: '#ffca7a' },
-  scanner: { padding: 24, gap: 20, justifyContent: 'center', flex: 1 },
-  camera: { width: '100%', aspectRatio: 1, borderRadius: 20, overflow: 'hidden' },
-});
+function createStyles(colors: ThemeColors) {
+  return StyleSheet.create({
+    headerActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+    headerAction: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 4 },
+    modalBackdrop: { flex: 1, backgroundColor: colors.scrim },
+    modalContent: { flexGrow: 1, justifyContent: 'center', padding: 24 },
+    modalCard: {
+      alignSelf: 'center',
+      width: '100%',
+      maxWidth: 400,
+      padding: 20,
+      borderRadius: 20,
+      gap: 12,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    appearanceOptions: { gap: 8 },
+    appearanceOption: {
+      minHeight: 48,
+      paddingHorizontal: 14,
+      paddingVertical: 12,
+      borderRadius: 12,
+      backgroundColor: colors.option,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 8,
+    },
+    appearanceLabel: { color: colors.text, fontSize: 15, flexShrink: 1 },
+    page: { flex: 1, backgroundColor: colors.page },
+    scroll: {
+      paddingHorizontal: 24,
+      paddingTop: 20,
+      paddingBottom: 40,
+      gap: 18,
+      maxWidth: 550,
+      width: '100%',
+      alignSelf: 'center',
+    },
+    row: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      flexWrap: 'wrap',
+      gap: 8,
+    },
+    brand: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+    icon: { width: 30, height: 30 },
+    title: { fontSize: 18, fontWeight: '600', color: colors.text },
+    label: { fontSize: 18, color: colors.accent, fontWeight: '600' },
+    hero: { alignItems: 'center', paddingTop: 42, paddingBottom: 14, gap: 10 },
+    time: {
+      fontSize: 87,
+      fontWeight: '500',
+      fontVariant: ['tabular-nums'],
+      color: colors.text,
+      letterSpacing: -3,
+    },
+    track: { height: 5, borderRadius: 4, overflow: 'hidden', backgroundColor: colors.border },
+    fill: { height: 5, borderRadius: 4, backgroundColor: colors.progress },
+    picker: { flexDirection: 'row', gap: 6, marginBottom: 10 },
+    choice: {
+      flex: 1,
+      paddingVertical: 12,
+      alignItems: 'center',
+      backgroundColor: colors.option,
+      borderRadius: 12,
+    },
+    selected: { backgroundColor: colors.selected },
+    chosen: { color: colors.selectedText, fontWeight: '600', lineHeight: 22 },
+    button: {
+      alignItems: 'center',
+      backgroundColor: colors.button,
+      borderRadius: 16,
+      paddingVertical: 17,
+    },
+    buttonText: { fontSize: 18, color: colors.onButton, fontWeight: '700' },
+    secondary: { alignItems: 'center', paddingVertical: 10, marginTop: -12 },
+    section: { paddingVertical: 20, borderTopColor: colors.border, borderTopWidth: 1, gap: 16 },
+    note: { fontSize: 14, color: colors.muted, lineHeight: 22 },
+    link: { fontSize: 15, color: colors.accent, lineHeight: 22 },
+    record: { fontSize: 16, color: colors.text, fontVariant: ['tabular-nums'] },
+    warning: { color: colors.warning },
+    due: { backgroundColor: colors.warningFill },
+    scanner: { padding: 24, gap: 20, justifyContent: 'center', flex: 1 },
+    camera: { width: '100%', aspectRatio: 1, borderRadius: 20, overflow: 'hidden' },
+  });
+}
+
+const themeStyles = { light: createStyles(palettes.light), dark: createStyles(palettes.dark) };
