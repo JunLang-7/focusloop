@@ -76,3 +76,11 @@ it('keeps browser totals out of the Douyin split and leaves peer time unattribut
   });
   expect(douyinBreakdown({ 'group:douyin': 30000 })).toEqual({ app: 0, web: 0, remote: 30000 });
 });
+it('matches executable aliases and never silently broadens a Douyin subdomain limit', () => {
+  expect(usageKey('app', '抖音.exe', 5)).toBe('app:douyin.exe');
+  expect(usageKey('app', 'EDGE.exe', 5)).toBe('app:msedge.exe');
+  for (const host of ['www.douyin.com', 'v.iesdouyin.com', 'douyinvod.com', 'douyincdn.com'])
+    expect(usageKey('site', host, 5)).toBeNull();
+  expect(usageKey('site', 'douyin.com', 5)).toBe('site:douyin.com');
+  expect(usageKey('site', 'notdouyin.com', 5)).toBe('site:notdouyin.com');
+});

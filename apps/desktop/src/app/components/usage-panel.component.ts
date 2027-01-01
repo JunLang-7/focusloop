@@ -8,6 +8,7 @@ import type {
 } from '@focusloop/shared-types';
 import { focusLoopApi } from '../core/app-state.service';
 import { I18nService, type MessageKey } from '../core/i18n/i18n.service';
+import { usageSiteName } from '@focusloop/shared-types';
 import { douyinBreakdown, remainingSeconds, usageKey, usageRows } from '../core/usage-view';
 
 /** Local foreground totals, browser connectivity and daily limit controls. */
@@ -196,10 +197,14 @@ import { douyinBreakdown, remainingSeconds, usageKey, usageRows } from '../core/
                   >{{ t(kind === 'app' ? 'usage.app' : 'usage.site') }}
                   <input
                     name="target"
+                    (ngModelChange)="error.set(null)"
                     [(ngModel)]="name"
                     [placeholder]="kind === 'app' ? 'game.exe' : 'example.com'"
                   />
                 </label>
+              }
+              @if (groupedSite) {
+                <span role="status">{{ t('usage.siteScope') }}</span>
               }
               <label
                 >{{ t('usage.minutes') }}
@@ -213,7 +218,12 @@ import { douyinBreakdown, remainingSeconds, usageKey, usageRows } from '../core/
                   [(ngModel)]="minutes"
                 />
               </label>
-              <button class="btn btn--primary" [disabled]="busy()">{{ t('usage.save') }}</button>
+              <button
+                class="btn btn--primary"
+                [disabled]="busy() || (groupedSite && name.trim().toLowerCase() !== 'douyin.com')"
+              >
+                {{ t('usage.save') }}
+              </button>
             </form>
           </details>
         }
@@ -495,9 +505,12 @@ export class UsagePanelComponent implements OnInit, OnDestroy {
     void this.write({ ...settings, enabled: !settings.enabled });
   }
 
+  get groupedSite() {
+    return this.kind === 'site' && usageSiteName(this.name) === 'douyin.com';
+  }
   save(settings: UsageSettings): void {
     const key = usageKey(this.kind, this.name, this.minutes);
-    if (!key) return this.error.set('usage.invalid');
+    if (!key) return this.error.set(this.groupedSite ? 'usage.siteScope' : 'usage.invalid');
     void this.write({ ...settings, limits: { ...settings.limits, [key]: this.minutes } });
   }
 

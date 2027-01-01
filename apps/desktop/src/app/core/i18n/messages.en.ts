@@ -593,6 +593,8 @@ const en = {
   'usage.save': 'Set limit',
   'usage.edit': 'Edit',
   'usage.remove': 'Remove limit',
+  'usage.siteScope':
+    'Douyin sites share one web budget. Enter douyin.com for all of them. Individual subdomain limits are unavailable.',
   'usage.invalid': 'Enter an executable name (.exe) or a hostname and 1–1440 whole minutes.',
   'usage.failed': 'Change failed. Try again.',
   'usage.split': 'Local app {app} · Web {web}',

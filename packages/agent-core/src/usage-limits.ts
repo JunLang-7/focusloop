@@ -1,4 +1,9 @@
-import type { UsageSettings } from '@focusloop/shared-types';
+import {
+  type UsageSettings,
+  douyinDomains,
+  usageExecutable as executable,
+  usageSiteName as siteName,
+} from '@focusloop/shared-types';
 
 const browsers = new Set([
   'chrome.exe',
@@ -52,27 +57,6 @@ const protectedApps = new Set([
   'consent.exe',
   'focusloop.exe',
 ]);
-const douyinDomains = ['douyin.com', 'iesdouyin.com', 'douyinvod.com', 'douyincdn.com'];
-
-function executable(value: string): string {
-  const name = value
-    .trim()
-    .toLowerCase()
-    .replace(/^.*[\\/]/, '');
-  if (!name) return '';
-  if (name === 'edge' || name === 'edge.exe') return 'msedge.exe';
-  if (/^(douyin|抖音)(\.exe)?$/.test(name)) return 'douyin.exe';
-  return name.endsWith('.exe') ? name : name + '.exe';
-}
-
-function siteName(host: string): string {
-  const name = host.trim().toLowerCase().replace(/\.$/, '');
-  if (!/^[a-z0-9_-]+(\.[a-z0-9_-]+)*$/.test(name)) return '';
-  return douyinDomains.some((domain) => name === domain || name.endsWith('.' + domain))
-    ? 'douyin.com'
-    : name;
-}
-
 type Totals = Record<string, number>;
 
 export function addUsage(usedMs: Totals, exe: string, host: string, ms: number): void {

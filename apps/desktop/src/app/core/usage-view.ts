@@ -1,16 +1,17 @@
-import type { UsageSnapshot } from '@focusloop/shared-types';
+import { type UsageSnapshot, usageExecutable, usageSiteName } from '@focusloop/shared-types';
 
 export function usageKey(kind: string, input: string, minutes: number): string | null {
   if (!Number.isInteger(minutes) || minutes < 1 || minutes > 1440) return null;
   if (kind === 'group:browsers' || kind === 'group:douyin') return kind;
   const name = input.trim().toLowerCase();
-  if (kind === 'app' && /^[^<>:"/\\|?*\p{Cc}]+\.exe$/u.test(name)) return 'app:' + name;
+  if (kind === 'app' && /^[^<>:"/\\|?*\p{Cc}]+\.exe$/u.test(name))
+    return 'app:' + usageExecutable(name);
   if (
     kind === 'site' &&
     name.length <= 253 &&
     name.split('.').every((label) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label))
   ) {
-    return 'site:' + name;
+    return usageSiteName(name) === name ? 'site:' + name : null;
   }
   return null;
 }

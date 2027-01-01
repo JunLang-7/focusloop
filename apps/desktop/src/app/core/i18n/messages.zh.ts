@@ -531,6 +531,8 @@ export const zh: Record<MessageKey, string> = {
   'usage.save': '设置限额',
   'usage.edit': '编辑',
   'usage.remove': '移除限额',
+  'usage.siteScope':
+    '抖音相关网站合并计时。仅限制网页版请填写 douyin.com，单个子域名无法单独限时。',
   'usage.invalid': '请输入可执行文件名（.exe）或主机名，分钟数须为 1 至 1440 的整数。',
   'usage.failed': '更改失败，请重试。',
   'usage.split': '本机客户端 {app} · 网页 {web}',
