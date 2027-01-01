@@ -15,6 +15,7 @@ mkdirSync(dist, { recursive: true });
 await build({
   entryPoints: {
     background: join(root, 'src', 'background.ts'),
+    blocked: join(root, 'src', 'blocked.ts'),
     popup: join(root, 'src', 'popup.ts'),
   },
   outdir: dist,
