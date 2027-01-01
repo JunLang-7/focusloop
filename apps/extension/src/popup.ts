@@ -62,8 +62,13 @@ async function save(): Promise<void> {
     } satisfies StoredSettings,
   });
   if (!usage) {
-    await chrome.runtime.sendMessage({ type: 'usage-stop' });
+    const cleared = await chrome.runtime.sendMessage({ type: 'usage-stop' }).catch(() => false);
     await chrome.permissions.remove(usagePermissions);
+    if (cleared !== true) {
+      element('feedback').textContent =
+        'Could not confirm rule removal. Save again or restart the browser to clear session limits.';
+      return;
+    }
   }
   element('feedback').textContent =
     requested && !usage

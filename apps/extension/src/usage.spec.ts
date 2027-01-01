@@ -27,13 +27,14 @@ it.each(['expiry', 'disconnect', 'disable'])(
     const rules = vi.fn(async () => {});
     const event = { addListener: vi.fn() };
     const changed = vi.fn();
+    const messages = vi.fn();
     const key = 'focusloop-bridge-settings';
     vi.stubGlobal('chrome', {
       storage: {
         local: { get: async () => ({ [key]: settings }) },
         onChanged: { addListener: changed },
       },
-      runtime: { onMessage: event, getURL: (path: string) => path },
+      runtime: { onMessage: { addListener: messages }, getURL: (path: string) => path },
       alarms: { onAlarm: event },
       permissions: { contains: async () => true, onRemoved: event },
       windows: { getLastFocused: async () => win },
@@ -147,5 +148,16 @@ it.each(['expiry', 'disconnect', 'disable'])(
     await vi.advanceTimersByTimeAsync(500);
     expect(rules.mock.calls.length).toBeGreaterThanOrEqual(previousWrites + 2);
     expect(rules.mock.lastCall).toEqual([{ removeRuleIds: [10001], addRules: [] }]);
+    if (reason === 'disable') {
+      const respond = vi.fn();
+      rules.mockRejectedValue(new Error('persistent failure'));
+      messages.mock.calls[0]?.[0]({ type: 'usage-stop' }, {}, respond);
+      await vi.advanceTimersByTimeAsync(500);
+      expect(respond).toHaveBeenCalledWith(false);
+      rules.mockResolvedValue(undefined);
+      messages.mock.calls[0]?.[0]({ type: 'usage-stop' }, {}, respond);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(respond).toHaveBeenLastCalledWith(true);
+    }
   },
 );

@@ -36,14 +36,14 @@ export function startUsage(): void {
   let timer: ReturnType<typeof setInterval> | undefined;
   let retry: ReturnType<typeof setTimeout> | undefined;
   let policy: string[] = [];
-  let writes = Promise.resolve();
+  let writes = Promise.resolve(true);
 
   // Serialize replacements so a late install cannot outlive a disconnect.
   function replace(domains: string[]) {
     policy = domains;
     writes = writes
       .then(async () => {
-        if (!chrome.declarativeNetRequest) return;
+        if (!chrome.declarativeNetRequest) return false;
         const update = () =>
           chrome.declarativeNetRequest.updateSessionRules({
             removeRuleIds: [ruleId],
@@ -55,14 +55,17 @@ export function startUsage(): void {
           if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
           try {
             await update();
-            return;
+            return true;
           } catch (error) {
             if (domains.length || delay === 300) throw error;
           }
         }
+        return false;
       })
-      .catch(() => {
-        if (policy === domains && domains.length) void replace([]);
+      .catch(() => false)
+      .then((ok) => {
+        if (!ok && policy === domains && domains.length) void replace([]);
+        return ok;
       });
     return writes;
   }
@@ -203,7 +206,7 @@ export function startUsage(): void {
   chrome.permissions.onRemoved.addListener(() => void restart());
   chrome.runtime.onMessage.addListener((message, _sender, respond) => {
     if (message?.type !== 'usage-stop') return false;
-    void stop().then(() => respond(true));
+    void stop().then((cleared) => respond(cleared));
     return true;
   });
   chrome.alarms.onAlarm.addListener(() => {
