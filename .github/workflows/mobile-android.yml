@@ -1,9 +1,9 @@
-name: Android standalone package
+name: Android cross-network Debug
 
 on:
   workflow_dispatch:
   push:
-    branches: ['build/319-android-standalone']
+    branches: ['build/337-android-relay']
 
 permissions:
   contents: read
@@ -14,6 +14,10 @@ concurrency:
 
 jobs:
   package:
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: [arm64-v8a]
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
@@ -35,12 +39,12 @@ jobs:
           echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
             'platforms;android-37.0' 'build-tools;37.0.0' 'ndk;27.1.12297006' 'cmake;3.22.1'
-      - name: Build and check the standalone Android application
-        run: bash apps/mobile/scripts/package-android.sh
+      - name: Build independent Debug
+        run: bash apps/mobile/scripts/package-android-debug.sh ${{ matrix.abi }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: FocusLoop-Android-unsigned
-          path: apps/mobile/dist/FocusLoop-unsigned.apk
+          name: FocusLoop-337-${{ matrix.abi }}
+          path: apps/mobile/dist/FocusLoop-debug-${{ matrix.abi }}.apk
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 3
           compression-level: 0
