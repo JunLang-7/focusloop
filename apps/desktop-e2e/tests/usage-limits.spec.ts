@@ -153,17 +153,15 @@ test('legacy rule repair respects cancellation, scope and existing limits while 
     await row('edge.exe').locator('button').first().click();
     await expect(page.locator('body')).toHaveAttribute('data-prompt', /msedge\.exe/);
     expect(await page.locator('body').getAttribute('data-prompt')).not.toMatch(/Douyin|抖音/i);
-    await expect
-      .poll(settings)
-      .toEqual({
-        enabled: false,
-        limits: {
-          'app:msedge.exe': 7,
-          'site:douyin.com': 15,
-          'app:抖音.exe': 5,
-          'app:douyin.exe': 20,
-        },
-      });
+    await expect.poll(settings).toEqual({
+      enabled: false,
+      limits: {
+        'app:msedge.exe': 7,
+        'site:douyin.com': 15,
+        'app:抖音.exe': 5,
+        'app:douyin.exe': 20,
+      },
+    });
   } finally {
     await app.close();
     rmSync(profile, { recursive: true, force: true, maxRetries: 5 });

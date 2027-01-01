@@ -1,10 +1,10 @@
 import { expect, it } from 'vitest';
-import { UsageLedger, pendingUsage, openUsageLedger } from './usage-sync';
+import { clearPeerUsage, UsageLedger, pendingUsage, openUsageLedger } from './usage-sync';
 import { createTestEngine } from './test-helpers';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { limitedApp, blockedSites } from './usage-limits';
+import { recordUsage, limitedApp, blockedSites } from './usage-limits';
 
 const day = '2026-12-30';
 const group = 'group:douyin';
@@ -105,4 +105,44 @@ it('rejects unpaired, self, malformed, out-of-window and revoked counters', () =
   ledger.configure(new Map(), [day]);
   expect(ledger.receive('b', update)).toBe(false);
   expect(ledger.combined(day, {})).toEqual({});
+});
+
+it('alerts once on crossing the shared threshold without recording peer time locally', () => {
+  const totals: Record<string, number> = {};
+  const remote = { [group]: 29000 };
+  const local = (enabled: boolean) =>
+    recordUsage({ ...rules, enabled }, totals, 'chrome.exe', 'www.douyin.com', 1000, remote);
+  expect(local(false)).toBe(false);
+  expect(totals).toEqual({});
+  expect(local(true)).toBe(true);
+  expect(local(true)).toBe(false);
+  expect(totals[group]).toBe(2000);
+  expect(remote[group]).toBe(29000);
+  expect(recordUsage(rules, totals, 'editor.exe', '', 1000)).toBe(false);
+  expect(recordUsage(rules, totals, 'douyin.exe', '', 58000)).toBe(false);
+  expect(limitedApp(rules, totals, 'douyin.exe')).toBe(true);
+});
+
+it('prunes revoked scopes and expired days before persisting the new grants', () => {
+  const db = createTestEngine();
+  try {
+    const prior = '2026-12-29';
+    const grants = new Map([['phone', [group, 'group:browsers'] as const]]);
+    const ledger = openUsageLedger(db.store, 'desktop', grants, [prior, day]);
+    for (const date of [prior, day])
+      for (const scope of [group, 'group:browsers']) {
+        expect(ledger.receive('phone', { day: date, group: scope, ms: 5000 })).toBe(true);
+      }
+    ledger.configure(new Map([['phone', [group] as const]]), [day]);
+    expect(ledger.combined(prior, {})).toEqual({});
+    expect(ledger.combined(day, {})).toEqual({ [group]: 5000 });
+    expect(ledger.receive('phone', { day, group: 'group:browsers', ms: 7000 })).toBe(false);
+    const restored = openUsageLedger(db.store, 'desktop', grants, [prior, day]);
+    expect(restored.combined(prior, {})).toEqual({});
+    expect(restored.combined(day, {})).toEqual({ [group]: 5000 });
+    clearPeerUsage(db.store);
+    expect(openUsageLedger(db.store, 'desktop', grants, [day]).combined(day, {})).toEqual({});
+  } finally {
+    db.close();
+  }
 });
