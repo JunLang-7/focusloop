@@ -83,12 +83,18 @@
       <input id="token" type="text" spellcheck="false" autocomplete="off" />
     </label>
 
-    <button id="save" type="button">Save and connect</button>
-    <div class="status" id="status">Loading…</div>
-    <p class="privacy">
-      This extension requests no page-content access. It cannot read URLs, page text, form input or
-      cookies.
+    <label
+      ><input type="checkbox" style="width: auto" id="usage" /> Enable daily usage limits</label
+    >
+    <p>
+      Allows FocusLoop to check tab URLs and block sites in Chrome or Edge. Only the focused website
+      hostname is sent to the local app each second. A site limit replaces the focused page with a
+      notice. Save your work first.
     </p>
+    <button id="save" type="button">Save and connect</button>
+    <p role="status" id="feedback"></p>
+    <div class="status" id="status">Loading…</div>
+    <p class="privacy">FocusLoop never reads page content, form input or cookies.</p>
 
     <script type="module" src="popup.js"></script>
   </body>

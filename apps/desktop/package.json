@@ -34,6 +34,8 @@
     "@focusloop/shared-types": "workspace:*",
     "@tesseract.js-data/chi_sim": "^1.0.0",
     "@tesseract.js-data/eng": "^1.0.0",
+    "@xmldom/xmldom": "0.8.15",
+    "jszip": "3.10.2",
     "mammoth": "^1.13.1",
     "pdf-parse": "^2.4.5",
     "tesseract.js": "^7.0.0",

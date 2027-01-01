@@ -1,6 +1,8 @@
 import { createServer, type Server as HttpServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { WebSocketServer, type WebSocket } from 'ws';
+import type { UsageController } from '../usage';
+import { isHostname } from './hostname';
 import {
   BRIDGE_DEFAULT_PORT,
   BRIDGE_MESSAGE_LIMIT_BYTES,
@@ -12,6 +14,7 @@ import {
 import type { EventEngine } from '../event-router';
 
 export interface BridgeServerOptions {
+  readonly usage?: Pick<UsageController, 'browser'>;
   /**
    * The engine the bridge applies through, narrowed to the two calls it makes.
    *
@@ -110,7 +113,8 @@ export async function startBridgeServer(options: BridgeServerOptions): Promise<B
   // WebSocketServer would re-emit it as an unhandled error.
   wss.on('error', () => undefined);
 
-  wss.on('connection', (socket: WebSocket) => {
+  wss.on('connection', (socket: WebSocket, request) => {
+    const usagePath = request.url === '/usage';
     sockets.add(socket);
     socket.on('close', () => sockets.delete(socket));
     socket.on('error', () => sockets.delete(socket));
@@ -127,6 +131,29 @@ export async function startBridgeServer(options: BridgeServerOptions): Promise<B
             reason: 'malformed-json',
           } satisfies BridgeOutboundMessage),
         );
+        return;
+      }
+
+      if (usagePath) {
+        const error = (reason: string) =>
+          socket.send(JSON.stringify({ protocol: BRIDGE_PROTOCOL_VERSION, type: 'ERROR', reason }));
+        if (!parsed || typeof parsed !== 'object') return error('schema-validation-failed');
+        const { token: supplied, type, browser, host } = parsed as Record<string, unknown>;
+        if (typeof supplied !== 'string' || !timingSafeEqual(supplied, token))
+          return error('unauthorized');
+        if (
+          type !== 'USAGE' ||
+          (browser !== 'chrome' && browser !== 'edge') ||
+          typeof host !== 'string' ||
+          (host !== '' && !isHostname(host))
+        )
+          return error('schema-validation-failed');
+        try {
+          const blocked = options.usage?.browser(browser, host.toLowerCase()) ?? [];
+          socket.send(JSON.stringify({ type: 'USAGE_POLICY', blocked }));
+        } catch {
+          error('store-unavailable');
+        }
         return;
       }
 

@@ -1,0 +1,283 @@
+import { Component, computed, inject, signal, type OnDestroy, type OnInit } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import type { UsageSettings, UsageSnapshot } from '@focusloop/shared-types';
+import { focusLoopApi } from '../core/app-state.service';
+import { I18nService, type MessageKey } from '../core/i18n/i18n.service';
+import { usageKey, usageRows } from '../core/usage-view';
+
+/** Local foreground totals, browser connectivity and daily limit controls. */
+@Component({
+  selector: 'fl-usage-panel',
+  standalone: true,
+  imports: [FormsModule],
+  styles: [
+    `
+      :host {
+        display: block;
+      }
+      .line {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        align-items: center;
+      }
+      form.line {
+        align-items: end;
+        margin: 16px 0;
+      }
+      label {
+        display: grid;
+        gap: 4px;
+        min-width: 0;
+      }
+      select {
+        font: inherit;
+        background: var(--bg);
+        color: var(--text);
+        padding: 8px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+      }
+      input {
+        min-width: 0;
+      }
+      .item {
+        padding: 8px 0;
+        border-top: 1px solid var(--border);
+      }
+      strong {
+        margin-right: auto;
+        overflow-wrap: anywhere;
+      }
+      .amount {
+        font-variant-numeric: tabular-nums;
+      }
+      progress {
+        width: 100%;
+        height: 6px;
+        accent-color: var(--accent);
+      }
+      summary {
+        cursor: pointer;
+      }
+      details {
+        margin-top: 14px;
+      }
+      .item strong {
+        flex: 1 1 160px;
+      }
+    `,
+  ],
+  template: `
+    <section data-testid="usage-panel">
+      <h2 class="section-title">{{ t('usage.title') }}</h2>
+      <div class="card">
+        <div class="line">
+          <strong role="status">{{ t(status()) }}</strong>
+          @if (data(); as d) {
+            <button
+              class="btn"
+              [disabled]="busy() || d.status === 'unsupported'"
+              (click)="toggle(d.settings)"
+            >
+              {{ t(d.settings.enabled ? 'usage.disable' : 'usage.enable') }}
+            </button>
+          }
+        </div>
+        @if (data(); as d) {
+          <p class="small">{{ t('usage.connected') }} · {{ browsers() || t('usage.none') }}</p>
+          <form class="line small" (ngSubmit)="save(d.settings)">
+            <label
+              >{{ t('usage.target') }}
+              <select name="kind" [(ngModel)]="kind" (change)="name = ''">
+                <option value="app">{{ t('usage.app') }}</option>
+                <option value="site">{{ t('usage.site') }}</option>
+                <option value="group:browsers">{{ t('usage.browsers') }}</option>
+                <option value="group:douyin">{{ t('usage.douyin') }}</option>
+              </select>
+            </label>
+            @if (kind === 'app' || kind === 'site') {
+              <label
+                >{{ t(kind === 'app' ? 'usage.app' : 'usage.site') }}
+                <input
+                  name="target"
+                  [(ngModel)]="name"
+                  [placeholder]="kind === 'app' ? 'game.exe' : 'example.com'"
+                />
+              </label>
+            }
+            <label
+              >{{ t('usage.minutes') }}
+              <input
+                #duration
+                name="minutes"
+                type="number"
+                min="1"
+                max="1440"
+                step="1"
+                [(ngModel)]="minutes"
+              />
+            </label>
+            <button class="btn btn--primary" [disabled]="busy()">{{ t('usage.save') }}</button>
+          </form>
+          @if (error(); as message) {
+            <p role="alert">{{ t(message) }}</p>
+          }
+          <p class="eyebrow">{{ t('usage.stats') }} · {{ d.day }}</p>
+          @for (row of rows(); track row.key) {
+            <div class="line item small">
+              <strong
+                >{{ label(row.key) }}
+                @if (row.limit) {
+                  <progress
+                    [attr.aria-label]="label(row.key)"
+                    [value]="row.min * 60 + row.sec"
+                    [max]="row.limit * 60"
+                  ></progress>
+                }
+              </strong>
+              <span class="amount">
+                {{ t('usage.time', { min: row.min.toString(), sec: row.sec.toString() }) }} /
+                {{ row.limit ? t('usage.limit', { min: row.limit.toString() }) : t('usage.free') }}
+              </span>
+              <button
+                class="btn btn--small"
+                (click)="edit(row.key, row.limit); duration.focus(); duration.select()"
+              >
+                {{ t(row.limit ? 'usage.edit' : 'usage.save') }}
+              </button>
+              @if (row.limit) {
+                <button
+                  class="btn btn--small"
+                  [disabled]="busy()"
+                  (click)="remove(d.settings, row.key)"
+                >
+                  {{ t('usage.remove') }}
+                </button>
+              }
+            </div>
+          }
+        }
+        <details class="small muted">
+          <summary>{{ t('usage.details') }}</summary>
+          <p>{{ t('usage.hint') }} {{ t('usage.overlap') }}</p>
+          @if (hasHistory()) {
+            <button class="btn btn--danger" [disabled]="busy()" (click)="clear()">
+              {{ t('usage.clear') }}
+            </button>
+          }
+        </details>
+      </div>
+    </section>
+  `,
+})
+export class UsagePanelComponent implements OnInit, OnDestroy {
+  readonly t = inject(I18nService).t;
+  readonly data = signal<UsageSnapshot | null>(null);
+  readonly busy = signal(false);
+  readonly error = signal<MessageKey | null>(null);
+  readonly rows = computed(() => {
+    const d = this.data();
+    return d ? usageRows(d) : [];
+  });
+  readonly browsers = computed(() =>
+    Array.from(new Set(this.data()?.connectedBrowsers))
+      .map((b) => (b === 'chrome' ? 'Chrome' : b === 'edge' ? 'Edge' : b))
+      .join(', '),
+  );
+  readonly status = computed<MessageKey>(() => {
+    switch (this.data()?.status) {
+      case 'running':
+        return 'usage.running';
+      case 'disabled':
+        return 'usage.disabled';
+      case 'unsupported':
+        return 'usage.unsupported';
+      default:
+        return 'usage.unavailable';
+    }
+  });
+  readonly hasHistory = computed(() => Object.keys(this.data()?.usedMs ?? {}).length > 0);
+  kind = 'group:douyin';
+  name = '';
+  minutes = 30;
+  private timer?: number;
+  private revision = 0;
+  private reading = false;
+
+  ngOnInit(): void {
+    void this.refresh();
+    this.timer = window.setInterval(() => void this.refresh(), 3000);
+  }
+
+  ngOnDestroy(): void {
+    window.clearInterval(this.timer);
+    this.revision++;
+  }
+
+  private async refresh(): Promise<void> {
+    if (this.busy() || this.reading) return;
+    this.reading = true;
+    const revision = this.revision;
+    try {
+      const result = await focusLoopApi().getUsage();
+      if (revision === this.revision) this.data.set(result);
+    } catch {
+      if (revision === this.revision) this.data.set(null);
+    } finally {
+      this.reading = false;
+    }
+  }
+
+  label(key: string): string {
+    if (key === 'group:browsers') return this.t('usage.browsers');
+    if (key === 'group:douyin') return this.t('usage.douyin');
+    return (
+      this.t(key.startsWith('app:') ? 'usage.app' : 'usage.site') +
+      ' · ' +
+      key.slice(key.indexOf(':') + 1)
+    );
+  }
+
+  edit(key: string, limit?: number): void {
+    const split = key.indexOf(':');
+    this.kind = key.startsWith('group:') ? key : key.slice(0, split);
+    this.name = key.slice(split + 1);
+    this.minutes = limit ?? 30;
+  }
+
+  toggle(settings: UsageSettings): void {
+    void this.write({ ...settings, enabled: !settings.enabled });
+  }
+
+  save(settings: UsageSettings): void {
+    const key = usageKey(this.kind, this.name, this.minutes);
+    if (!key) return this.error.set('usage.invalid');
+    void this.write({ ...settings, limits: { ...settings.limits, [key]: this.minutes } });
+  }
+
+  remove(settings: UsageSettings, key: string): void {
+    const limits = { ...settings.limits };
+    delete limits[key];
+    void this.write({ ...settings, limits });
+  }
+
+  clear(): void {
+    if (window.confirm(this.t('usage.confirm'))) void this.write();
+  }
+
+  private async write(settings?: UsageSettings): Promise<void> {
+    if (this.busy()) return;
+    this.busy.set(true);
+    this.error.set(null);
+    this.revision++;
+    try {
+      const api = focusLoopApi();
+      this.data.set(await (settings ? api.setUsage(settings) : api.clearUsage()));
+    } catch {
+      this.error.set('usage.failed');
+    } finally {
+      this.busy.set(false);
+    }
+  }
+}

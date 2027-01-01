@@ -103,6 +103,12 @@ importers:
       '@tesseract.js-data/eng':
         specifier: ^1.0.0
         version: 1.0.0
+      '@xmldom/xmldom':
+        specifier: 0.8.15
+        version: 0.8.15
+      jszip:
+        specifier: 3.10.2
+        version: 3.10.2
       mammoth:
         specifier: ^1.13.1
         version: 1.13.1

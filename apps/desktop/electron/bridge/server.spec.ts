@@ -60,6 +60,47 @@ describe('bridge server', () => {
     ctx.close();
   });
 
+  it('authenticates usage independently and accepts unfocused updates', async () => {
+    const calls: string[][] = [];
+    await bridge.close();
+    bridge = await startBridgeServer({
+      engine: ctx.engine,
+      port: 0,
+      token: TOKEN,
+      usage: {
+        browser(browser, host) {
+          calls.push([browser, host]);
+          return host ? ['example.com'] : ['*'];
+        },
+      },
+    });
+    const url = bridge.url + '/usage';
+    const data = { token: TOKEN, type: 'USAGE', browser: 'chrome', host: 'example.com' };
+    for (const change of [
+      { token: 'wrong' },
+      { browser: 'other' },
+      { host: 'example.com/path' },
+      { type: 'TAB_LEFT' },
+    ]) {
+      expect(await send(url, JSON.stringify({ ...data, ...change }))).toMatchObject({
+        type: 'ERROR',
+      });
+    }
+    expect(await send(bridge.url, JSON.stringify(data))).toMatchObject({ type: 'ERROR' });
+    expect(await send(url, JSON.stringify(data))).toEqual({
+      type: 'USAGE_POLICY',
+      blocked: ['example.com'],
+    });
+    expect(await send(url, JSON.stringify({ ...data, browser: 'edge', host: '' }))).toEqual({
+      type: 'USAGE_POLICY',
+      blocked: ['*'],
+    });
+    expect(calls).toEqual([
+      ['chrome', 'example.com'],
+      ['edge', ''],
+    ]);
+  });
+
   it('binds to loopback only', () => {
     expect(bridge.url).toContain('127.0.0.1');
     expect(bridge.url).not.toContain('0.0.0.0');

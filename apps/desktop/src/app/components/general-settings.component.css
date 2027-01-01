@@ -178,3 +178,34 @@
     padding: 16px 8px;
   }
 }
+.general__row > .reminder {
+  flex: 0 0 auto;
+}
+.general .companion-options > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.presence-info summary {
+  cursor: pointer;
+  padding: 10px 0;
+  font-size: 13px;
+}
+.general p {
+  font-size: 13px;
+  line-height: 1.65;
+  margin-top: 7px;
+}
+.general__data fl-data-controls {
+  margin-top: 22px;
+}
+@media (max-width: 540px) {
+  .general__row:has(.reminder) {
+    flex-direction: column;
+    align-items: start;
+  }
+}
+.general__row:has(#layout-choice) {
+  justify-content: space-between;
+}

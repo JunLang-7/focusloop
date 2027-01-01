@@ -10,7 +10,7 @@ import type {
   DiscoverModelsResult,
 } from './llm-settings';
 import type { AdaptiveTaskDraft } from './adaptive-task';
-import type { Course } from './course';
+import type { Course, StudyChoice } from './course';
 import type { QuizAnswerRequest, QuizAnswerResult } from './quiz';
 import type { AnswerSourceResponse } from './answer-source';
 import type { LearningCheckpoint } from './checkpoint';
@@ -37,6 +37,7 @@ import type { ListMoodsRequest, MoodEntry, SaveMoodRequest } from './mood';
 import type { PreparationCommand, PreparationView } from './preparation';
 import type { AppSettings, ClockFormat, Locale, PresenceMode, ThemePreference } from './settings';
 import type { PresenceLog } from './presence';
+import type { UsageSettings, UsageSnapshot } from './usage';
 import type { ResumeCardView } from './resume';
 import type { LearningSession, SessionProgress } from './session';
 import type { LearningState } from './state';
@@ -60,6 +61,7 @@ export const IPC_CHANNELS = {
   getRuntimeInfo: 'focusloop:app:get-runtime-info',
   listCourses: 'focusloop:course:list',
   getCourse: 'focusloop:course:get',
+  planMaterial: 'focusloop:material:plan',
   importMaterial: 'focusloop:material:import',
   listMaterials: 'focusloop:material:list',
   startSession: 'focusloop:session:start',
@@ -119,6 +121,9 @@ export const IPC_CHANNELS = {
   onPreparation: 'focusloop:preparation:changed',
   getPresenceLog: 'focusloop:presence:log',
   clearPresenceLog: 'focusloop:presence:clear-log',
+  getUsage: 'focusloop:usage:get',
+  setUsage: 'focusloop:usage:set',
+  clearUsage: 'focusloop:usage:clear',
   getModelSettings: 'focusloop:model:settings',
   getLlmSettings: 'focusloop:llm:settings',
   saveLlmProvider: 'focusloop:llm:save-provider',
@@ -183,7 +188,16 @@ export interface ModelSettings {
  */
 export const MODEL_API_KEY_MAX_LENGTH = 512;
 
+export interface StudyPreview {
+  readonly course: Course;
+  readonly token: string;
+  readonly mode: 'local' | 'ai' | 'fallback' | 'existing';
+  readonly partial: boolean;
+}
 export interface ImportMaterialRequest {
+  readonly planToken?: string;
+  readonly choices?: readonly StudyChoice[];
+
   readonly fileName: string;
   readonly content: string;
 }
@@ -251,6 +265,7 @@ export interface QuizAnswerResponse extends DispatchEventResponse {
 
 /** The path of a file the learner chose or dropped: the only input reading a file needs. */
 export interface AnswerSourceRequest {
+  readonly study?: true;
   readonly path: string;
 }
 
@@ -444,6 +459,7 @@ export interface FocusLoopApi {
 
   listCourses(): Promise<readonly Course[]>;
   getCourse(courseId: string): Promise<Course | null>;
+  planMaterial?(request: ImportMaterialRequest & { online: boolean }): Promise<StudyPreview>;
   importMaterial(request: ImportMaterialRequest): Promise<ImportMaterialResponse>;
   /**
    * The parsed documents behind imported courses. Their sections hold the text that was uploaded,
@@ -486,6 +502,7 @@ export interface FocusLoopApi {
    * pick it again from a dialog would be asking them to do the same thing twice. Nothing on screen types
    * a path — the picker is the only producer of one — and the file is read locally and never sent.
    */
+  readStudyDocument?(file: File): Promise<AnswerSourceResponse>;
   extractAnswerSource(request: AnswerSourceRequest): Promise<AnswerSourceResponse>;
   listEvents(sessionId: string): Promise<readonly LearningEvent[]>;
 
@@ -535,6 +552,9 @@ export interface FocusLoopApi {
   onPreparation(listener: (view: PreparationView) => void): () => void;
   getPresenceLog(): Promise<PresenceLog>;
   clearPresenceLog(): Promise<void>;
+  getUsage(): Promise<UsageSnapshot>;
+  setUsage(settings: UsageSettings): Promise<UsageSnapshot>;
+  clearUsage(): Promise<UsageSnapshot>;
 
   /** Runtime identity and non-secret provider configuration. */
   getModelSettings(): Promise<ModelSettings>;

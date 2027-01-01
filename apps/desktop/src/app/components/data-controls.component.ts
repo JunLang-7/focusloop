@@ -27,6 +27,7 @@ interface DataNotice {
  */
 @Component({
   selector: 'fl-data-controls',
+  styleUrl: './data-controls.component.css',
   standalone: true,
   template: `
     <div class="locale" role="group" [attr.aria-label]="t('app.data')">
@@ -101,7 +102,7 @@ interface DataNotice {
                   <li data-testid="memory-row" [attr.data-source]="row.source">
                     <span>{{ t(row.labelKey) }}</span>
                     <span class="muted small">{{ t(row.scopeKey) }}</span>
-                    <span class="muted small">{{ row.count }}</span>
+                    <span class="record-count">{{ row.count }}</span>
                     <span class="muted small">{{ clock(row.latestAt) }}</span>
                     <span class="muted small">{{ t(row.impactKey) }}</span>
                   </li>

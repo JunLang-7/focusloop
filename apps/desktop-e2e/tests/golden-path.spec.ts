@@ -418,6 +418,7 @@ test('the suite exercises the offline mock, never a real provider', async () => 
 test('the app explains itself while nothing is running', async () => {
   const gettingStarted = window.getByTestId('getting-started');
   await expect(gettingStarted).toBeVisible();
+  await gettingStarted.locator('summary').click();
 
   /*
    * The path, in the order it happens. It is asserted as a list *of* items, not just as text: `li` keeps
@@ -480,10 +481,12 @@ test('golden path: learn, get interrupted, resume, see the outcome', async () =>
   // 5. Simulate a distraction.
   await fireDemoEvent(window, 'distraction');
   await stateIs('DISTRACTED');
+  await expect(window.getByTestId('flight-message')).toHaveText('Your place is saved.');
 
   // 6. ...and a late return: the state engine must mark the interruption.
   await fireDemoEvent(window, 'return');
   await stateIs('INTERRUPTED');
+  await expect(window.getByTestId('flight-message')).toHaveText('Welcome back. Pick up here.');
 
   // 7. The resume card appears and restores the cognitive position.
   const resume = window.getByRole('region', { name: 'Resume where you left off', exact: true });
@@ -696,6 +699,7 @@ test('the theme can be switched and the choice survives a restart', async () => 
   await window.getByTestId('theme-light').click();
   await expect(window.locator('html')).toHaveAttribute('data-theme', 'light');
   await window.getByTestId('theme-dark').click();
+  await window.getByTestId('layout-choice').selectOption('classic');
   await expect(window.locator('html')).toHaveAttribute('data-theme', 'dark');
   await window.getByTestId('settings-close').click();
 
@@ -713,7 +717,11 @@ test('the theme can be switched and the choice survives a restart', async () => 
 
   // `Auto` resolves against the OS rather than pinning a theme.
   await clickSidebarLink('Home');
+  await expect(window.getByTestId('flight-message')).toHaveCount(0);
   await window.getByTestId('nav-settings').click();
+  await expect(window.getByTestId('layout-choice')).toHaveValue('classic');
+  await window.getByTestId('layout-choice').selectOption('flight');
+  await expect(window.getByTestId('flight-message')).toHaveCount(1);
   await window.getByTestId('theme-system').click();
   await expect(window.locator('html')).toHaveAttribute('data-theme', /^(light|dark)$/);
   await window.getByTestId('settings-close').click();
@@ -734,21 +742,21 @@ test('the interface can be switched to Chinese, and the choice survives a restar
   await window.getByTestId('nav-settings').click();
   await window.getByTestId('general-language').selectOption('zh');
   await window.getByTestId('settings-close').click();
-  await expect(window.getByRole('heading', { name: '让你的学习一直连得上' })).toBeVisible();
+  await expect(window.getByRole('heading', { name: '今天学什么？' })).toBeVisible();
   await expect(window.getByRole('link', { name: '首页' })).toBeVisible();
-  await expect(window.getByRole('link', { name: '专注会话' })).toBeVisible();
+  await expect(window.getByRole('link', { name: '专注' })).toBeVisible();
 
   // The document language follows the interface. `<html lang>` is what a screen reader
   // uses to choose a voice, and Chinese read by an English voice is not usable.
   await expect(window.locator('html')).toHaveAttribute('lang', 'zh');
 
   // The whole screen must move, not just the navigation.
-  await expect(window.getByRole('button', { name: '开始会话' }).first()).toBeVisible();
-  await expect(window.getByRole('button', { name: '继续会话' })).toBeVisible();
+  await expect(window.getByRole('button', { name: '开始学习' }).first()).toBeVisible();
+  await expect(window.getByRole('button', { name: '继续学习' })).toBeVisible();
 
   // 2. The wording the domain emits is translated too — the learner must never
   //    see an English sentence in the middle of a Chinese screen.
-  await clickSidebarLink('专注会话');
+  await clickSidebarLink('专注');
   await fireDemoEvent(window, 'overload');
   const agent = window.locator('.agent');
   await expect(agent).toBeVisible();
@@ -785,7 +793,7 @@ test('the interface can be switched to Chinese, and the choice survives a restar
 
   // 3. A restart keeps the language: the store owns it, not the renderer.
   await restartApp();
-  await expect(window.getByRole('heading', { name: '让你的学习一直连得上' })).toBeVisible();
+  await expect(window.getByRole('heading', { name: '今天学什么？' })).toBeVisible();
 
   // No IPC call may have failed in either language.
   await expect(window.locator('.banner--error')).toHaveCount(0);
@@ -1347,6 +1355,9 @@ test('finishing a step arrives once, and says nothing that accumulates', async (
    * The next step is usable from the first frame: the motion is decoration, not a gate.
    */
   const next = confirmation.getByTestId('start-task');
+  await expect(next).toHaveAccessibleName('Start next step');
+  await expect(window.getByRole('main')).toHaveCount(1);
+  const upcoming = await confirmation.getByTestId('task-title').innerText();
   await expect(next).toBeEnabled();
 
   /*
@@ -1358,6 +1369,8 @@ test('finishing a step arrives once, and says nothing that accumulates', async (
 
   await next.click();
   await stateIs('FOCUSED');
+
+  await expect(window.getByTestId('task-title')).toHaveText(upcoming);
 
   // Reduced motion: the same confirmation, arriving at once instead of rising.
   await window.emulateMedia({ reducedMotion: 'reduce' });
@@ -1376,151 +1389,64 @@ test('finishing a step arrives once, and says nothing that accumulates', async (
  * Last, and it needs nothing that came before it: the import form lives on Home and the check is
  * about a control's state rather than a session.
  */
-test('the import form asks for a file name instead of failing on the channel', async () => {
+test('import only offers a file and waits for confirmation', async () => {
   await clickSidebarLink('Home');
-
-  const name = window.getByTestId('import-file-name');
-  const submit = window.getByTestId('import-submit');
-  const reason = window.getByTestId('import-needs-name');
-
-  /*
-   * Wait for the form to finish binding, not merely for the button to look enabled.
-   *
-   * An unbound `<button>` is enabled by default, so `toBeEnabled` can pass before Angular
-   * has applied `[value]`, `[disabled]`, or `(input)`. Filling in that window writes into
-   * a control nothing is listening to: the signal keeps `notes.md`, the first change
-   * detection restores the value, and the button never disables. That race is why this
-   * test went red locally while CI stayed green — the test before it leaves the renderer
-   * busy enough that a machine-dependent amount of work lands between navigation and
-   * fill. Waiting for the value and the label is the precondition this test always
-   * assumed ("the field arrives holding one"), not a widened timeout.
-   */
-  await expect(name).toHaveValue('notes.md');
-  await expect(submit).toHaveText('Import');
-
-  /*
-   * The form arrives with a name and nothing else, so the press is off until there is material: the
-   * text box no longer ships a paragraph of the demo course, whose import made a second course
-   * called "Rotations" and taught nobody anything.
-   */
-  await expect(submit).toBeDisabled();
-
-  // Clearing the name is refused here, in words, rather than travelling to the main process and
-  // coming back as a validation error naming the IPC channel.
-  await name.fill('');
-  await expect(submit).toBeDisabled();
-  await expect(reason).toHaveText('Give the file a name first.');
-
-  // Whitespace is not a name either.
-  await name.fill('   ');
-  await expect(submit).toBeDisabled();
-
-  // A name the parser cannot place has the same answer in the same place: `typed.rst` used to be
-  // sent and answered with `Error invoking remote method 'focusloop:material:import': …`.
-  await name.fill('typed.rst');
-  await expect(submit).toBeDisabled();
-  await expect(reason).toHaveText('Use a .txt or .md name.');
-
-  // And with the name answered, what is missing is the text.
-  await name.fill('notes.md');
-  await expect(submit).toBeDisabled();
-  await expect(reason).toHaveText('Drop a file, or paste the text first.');
-
-  /*
-   * Nothing may be laid over this button once a running session has pushed the form down. A press
-   * has to land on the button: `elementFromPoint` asks the document what is actually at that pixel,
-   * which no z-order or `pointer-events` mistake can talk its way out of.
-   */
-  await submit.scrollIntoViewIfNeeded();
-  await expect
-    .poll(() =>
-      submit.evaluate((el) => {
-        const box = el.getBoundingClientRect();
-        const under = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
-        return under === el || el.contains(under);
-      }),
-    )
-    .toBe(true);
-
-  /*
-   * And the import it guards actually goes through: no channel error, and a result to show.
-   *
-   * The text comes from the paste box, which is where material comes from when it is not a file —
-   * the form no longer arrives holding a paragraph of the demo course, because importing that
-   * paragraph made a second course called "Rotations" and taught nobody anything.
-   */
-  await window.locator('.paste-fallback summary').click();
-  await window
-    .locator('.paste-fallback textarea')
-    .fill('# Rotations\n\nA rotation restructures three nodes while preserving the order.\n');
-  await expect(submit).toBeEnabled();
-  await expect(reason).toBeHidden();
-  await submit.click();
-  await expect(window.locator('.banner--error')).toHaveCount(0);
-  await expect(window.getByTestId('import-summary')).toBeVisible();
-
-  await expect(window.locator('.banner--error')).toHaveCount(0);
+  await expect(window.getByTestId('import-dropzone')).toBeVisible();
+  await expect(
+    window.locator(
+      '.paste-fallback,[data-testid="import-file-name"],[data-testid="import-submit"]',
+    ),
+  ).toHaveCount(0);
+  await expect(window.getByTestId('plan-start')).toHaveCount(0);
 });
 
-test('a file on the machine can be imported without typing any of it out', async () => {
+test('adjust a plan, restore defaults, and start with the chosen topic and quiz', async () => {
   await clickSidebarLink('Home');
-
-  const picker = window.getByTestId('import-pick-file');
-  const name = window.getByTestId('import-file-name');
-  const notice = window.getByTestId('import-pick-notice');
-  const submit = window.getByTestId('import-submit');
-
-  /*
-   * The file chooser itself cannot be driven from here — it belongs to the operating system — but the
-   * input it hangs off can be, and that input is the part the app is responsible for. This is the
-   * journey that did not exist before: there was no way to bring a file in short of opening it
-   * elsewhere, selecting all of it, and pasting it back into the textarea.
-   */
-  await picker.setInputFiles({
-    name: 'rotations.md',
+  const id = (key: string) => window.getByTestId(key);
+  const count = await id('course-card').count();
+  await id('import-pick-file').setInputFiles({
+    name: 'topics.md',
     mimeType: 'text/markdown',
     buffer: Buffer.from(
-      '# Rotations\n\nA rotation restructures three nodes while preserving the in-order sequence.\n\n## Left rotation\n\nA left rotation moves the pivot down and to the right.\n',
+      '# Topics\n\n## Alpha\n\nAlpha is the first letter.\n\n## Beta\n\nBeta is the second letter.\n\n## Gamma\n\nGamma is the third letter.',
     ),
   });
-
-  // Both the name and the text came out of the file, so neither had to be typed.
-  await expect(name).toHaveValue('rotations.md');
-  await expect(notice).toBeHidden();
-
-  await submit.click();
-  await expect(window.locator('.banner--error')).toHaveCount(0);
-  await expect(window.getByTestId('import-summary')).toBeVisible();
-
-  /*
-   * A file that is not text is turned away where it was chosen, in words, and changes nothing: the
-   * course that was just imported is still the one waiting to be imported. Left to the parser this
-   * would have become a course with no concepts in it, which reads as success.
-   */
-  await picker.setInputFiles({
-    name: 'archive.zip',
-    mimeType: 'application/zip',
-    buffer: Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x00, 0x01]),
-  });
-
-  await expect(notice).toBeVisible();
-  await expect(name).toHaveValue('rotations.md');
-  await expect(window.getByTestId('import-summary')).toBeVisible();
+  await expect(id('study-preview')).toContainText('15 min');
+  await expect(id('course-card')).toHaveCount(count);
+  await id('adjust-plan').locator('summary').click();
+  const rows = id('plan-line');
+  await rows.first().locator('input').uncheck();
+  await rows.nth(1).locator('input').uncheck();
+  await expect(rows.last().locator('input')).toBeDisabled();
+  await expect(id('study-preview')).toContainText('5 min');
+  await id('adjust-plan').getByText('Reset plan').click();
+  await expect(id('study-preview')).toContainText('15 min');
+  await rows.nth(1).getByText('Move up').click();
+  await expect(rows.first()).toContainText('Beta');
+  await rows.first().locator('select').first().selectOption('7');
+  await rows.first().locator('select').last().selectOption('4');
+  await rows.last().locator('input').uncheck();
+  await expect(id('study-preview')).toContainText('16 min');
+  await id('plan-start').click();
+  await expect(id('complete-task')).toBeVisible();
+  await expect(id('task-title').first()).toContainText('Beta');
+  await id('complete-task').click();
+  await id('start-task').first().click();
+  await expect(id('quiz-question')).toBeVisible();
+  const saved = await window.evaluate(async () =>
+    (await globalThis.focusloop.listCourses()).find((c) => c.title === 'Topics'),
+  );
+  expect(saved?.microTasks.map((t) => t.estimatedMinutes)).toEqual([7, 4, 3, 2]);
+  expect(saved?.concepts.map((c) => c.title)).toEqual(['Beta', 'Alpha']);
+  expect(saved?.quizzes).toHaveLength(2);
+  await id('end-session').click();
 });
 
-/*
- * The other half of "a file goes here": a file dragged onto the zone.
- *
- * The zone is the card's whole way in, and a drop target that only responds to a click is half a drop
- * target. The drag is assembled in the page, because there is no way to drag a path from outside the
- * window — and the two things worth proving are the ones a person sees: the zone says it will take the
- * file while it is over it, and the file that lands is read exactly as a chosen one is.
- */
 test('a file dragged onto the zone is taken, and the zone says so before it is dropped', async () => {
   await clickSidebarLink('Home');
 
   const zone = window.getByTestId('import-dropzone');
-  const name = window.getByTestId('import-file-name');
+
   const picked = window.getByTestId('import-picked');
 
   await expect(zone).toBeVisible();
@@ -1542,11 +1468,11 @@ test('a file dragged onto the zone is taken, and the zone says so before it is d
   await zone.dispatchEvent('drop', { dataTransfer });
   await expect(zone).not.toHaveClass(/is-dragging/);
 
-  // The row names the file and its weight; the name field followed it, untyped.
+  // The file is identified without a manual name field.
   await expect(picked).toBeVisible();
   await expect(picked).toContainText('stacks.md');
   await expect(picked).toContainText('KB');
-  await expect(name).toHaveValue('stacks.md');
+  await expect(window.getByTestId('plan-start')).toBeEnabled();
 
   // And removing it empties the form rather than leaving a name with no text behind it.
   await window.getByTestId('import-clear-file').click();

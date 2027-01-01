@@ -44,6 +44,7 @@ import {
   type SetClockFormatRequest,
   type SetLocaleRequest,
   type SetPresenceModeRequest,
+  type UsageSettings,
   parseProviderConfig,
   parseProviderConnection,
   type DiscoverModelsRequest,
@@ -62,6 +63,7 @@ import {
   type AnswerSourceRequest,
   AGENT_MEMORY_SCOPES,
 } from '@focusloop/shared-types';
+import { isHostname } from '../bridge/hostname';
 
 /**
  * A payload the boundary refuses, naming the channel it arrived on so the main process can log where
@@ -75,6 +77,30 @@ export class IpcValidationError extends Error {
     this.name = 'IpcValidationError';
     this.channel = channel;
   }
+}
+
+export function parseUsageSettings(channel: string, value: unknown): UsageSettings {
+  const { enabled, limits } = asRecord(channel, value);
+  if (typeof enabled !== 'boolean') fail(channel, 'expected boolean enabled');
+  const entries = asRecord(channel, limits);
+  if (
+    Object.getPrototypeOf(entries) !== Object.prototype &&
+    Object.getPrototypeOf(entries) !== null
+  )
+    fail(channel, 'expected a limits dictionary');
+  const checked: Record<string, number> = {};
+  for (const [key, minutes] of Object.entries(entries)) {
+    const valid =
+      key === 'group:douyin' ||
+      key === 'group:browsers' ||
+      (key.startsWith('site:') && isHostname(key.slice(5))) ||
+      (key === key.toLowerCase() && /^app:[^\\/:*?"<>|\p{Cc}]+\.exe$/u.test(key));
+    if (!valid) fail(channel, 'invalid usage target');
+    if (typeof minutes !== 'number' || !Number.isInteger(minutes) || minutes < 1 || minutes > 1440)
+      fail(channel, 'expected 1 to 1440 whole minutes');
+    checked[key] = minutes;
+  }
+  return { enabled, limits: checked };
 }
 
 function fail(channel: string, message: string): never {
@@ -251,6 +277,13 @@ export function parseImportMaterial(channel: string, value: unknown): ImportMate
   const fileName = asString(channel, record, 'fileName');
   const content = record['content'];
   if (typeof content !== 'string') fail(channel, '"content" must be a string');
+  if (typeof record['planToken'] === 'string')
+    return {
+      fileName,
+      content,
+      planToken: record['planToken'],
+      ...(Array.isArray(record['choices']) ? { choices: record['choices'] } : {}),
+    };
   return { fileName, content };
 }
 
@@ -576,7 +609,7 @@ export function parseAnswerSourcePath(channel: string, value: unknown): AnswerSo
   if (path.length === 0 || path.length > 4096) {
     fail(channel, '"path" must be a non-empty path of at most 4096 characters');
   }
-  return { path };
+  return record['study'] === true ? { path, study: true } : { path };
 }
 
 export function parseAnswerQuiz(channel: string, value: unknown): QuizAnswerRequest {

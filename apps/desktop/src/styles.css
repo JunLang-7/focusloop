@@ -1407,9 +1407,9 @@ textarea:focus {
 .dropzone__file {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 14px;
   margin: 0 0 14px;
-  padding: 8px 10px;
+  padding: 14px 16px;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--bg-soft);
@@ -1435,12 +1435,6 @@ textarea:focus {
  * Pasting is the fallback now, so it takes no room until it is asked for and introduces itself in one
  * muted line rather than as a second full form sitting beside the first.
  */
-.paste-fallback > summary {
-  margin-bottom: 10px;
-  color: var(--text-muted);
-  font-size: 13px;
-  cursor: pointer;
-}
 
 /* ---------------------------------------------------------------- buttons */
 
@@ -2918,10 +2912,11 @@ code {
   align-items: center;
   justify-content: space-between;
   width: 100%;
-  padding: 0 0 12px;
+  padding: 12px 14px;
+  gap: 12px;
   border: 0;
-  border-bottom: 1px solid var(--border);
-  background: transparent;
+  border-radius: 12px;
+  background: var(--bg-soft);
   color: var(--text-muted);
   font: inherit;
   text-align: left;
@@ -3336,9 +3331,29 @@ fl-focus-notice {
  * rise inside the card's rise replays on every unfold and reads as a stutter rather than arrival.
  */
 .focus-notice__body {
-  max-height: min(calc((100dvh - 48px) * 0.46), 440px);
-  overflow: auto;
   padding: 0 16px 12px;
+}
+
+.focus-notice .overlay {
+  display: block;
+}
+
+.focus-notice .resume {
+  display: flex;
+  flex-direction: column;
+  max-height: min(calc((100dvh - 48px) * 0.42 - 12px), 396px);
+}
+
+.resume__reading {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.focus-notice .resume__reading {
+  overflow: auto;
+  min-height: 0;
+  scroll-padding-block: 6px;
+  padding: 3px;
 }
 
 /* Reuse the existing contents and lifecycle, but not their floating/modal shells. */
@@ -3400,16 +3415,29 @@ fl-focus-notice {
 /* The notice is a notice: where you were, and the check. Its own spacing is what tightens when the window
    does, so that the row #77 reserves for the step goes on holding the step. */
 .focus-notice .resume__next {
+  margin-top: 8px;
   padding: 5px 8px;
 }
 
 .focus-notice .resume__actions {
-  position: sticky;
-  bottom: 0;
+  flex: none;
   flex-wrap: wrap;
   margin-top: 10px;
   padding-block: 4px;
-  background: var(--bg-elevated);
+  background: transparent;
+}
+
+@media (max-height: 760px) {
+  .focus-workspace:has(.focus-notice) .focus-clock {
+    width: min(100%, 112px);
+    box-shadow: none;
+  }
+  .focus-workspace:has(.focus-notice) .focus-controls {
+    margin-top: 6px;
+  }
+  .focus-workspace:has(.focus-notice) .focus-task--active {
+    row-gap: 6px;
+  }
 }
 
 /* In a narrow window keep the clock beside, rather than above, the task. Leave
@@ -3423,7 +3451,7 @@ fl-focus-notice {
    costs the step the height it needs to show its own title and action, which is what
    #77 keeps it from losing. So the strip keeps the decision: where you were, what is
    next, and the three ways to answer it. */
-@media (max-width: 900px) {
+@media (max-width: 900px), (max-height: 720px) {
   .focus-notice .resume__header .muted {
     display: none;
   }
@@ -3667,5 +3695,340 @@ fl-focus-notice {
   .focus-task .step-answer__row {
     align-items: stretch;
     flex-direction: column;
+  }
+}
+
+/* Journey recovery keeps the decision visible beside optional recall. */
+fl-focus.journey {
+  .focus-task--complete {
+    max-width: 660px;
+    margin-block: auto;
+    text-align: center;
+    overflow-wrap: anywhere;
+    background: linear-gradient(160deg, var(--accent-surface), var(--bg-elevated));
+    align-items: center;
+    box-shadow: var(--shadow-sm);
+  }
+  .focus-task--complete h2 {
+    margin-inline: auto;
+  }
+  .focus-workspace:has(.focus-notice) .focus-task__instructions {
+    margin-inline: 0;
+  }
+  .focus-workspace:has(.focus-notice) .focus-task__meta {
+    justify-content: flex-start;
+  }
+  .finish-mark {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    margin: 0 auto 12px;
+    background: var(--accent);
+    color: white;
+    border-radius: 50%;
+    font-size: 24px;
+  }
+  .finish-summary {
+    color: var(--text-muted);
+    margin: 8px 0 22px;
+  }
+  .focus-task--complete .focus-task__next-label {
+    border-top: 1px solid var(--border);
+    padding-top: 18px;
+    width: 100%;
+  }
+  .focus-task--complete .focus-task__action-row {
+    align-items: center;
+    margin-top: 20px;
+    width: 100%;
+  }
+  .focus-task--complete .btn--primary {
+    width: min(100%, 320px);
+    min-height: 46px;
+  }
+  .focus-notice {
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    box-shadow: none;
+    background: var(--bg-elevated);
+  }
+  .focus-notice .resume {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(150px, 29%);
+    grid-template-rows: minmax(0, 1fr);
+    gap: 18px;
+  }
+  .focus-notice .resume__actions {
+    grid-column: 2;
+    grid-row: 1;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    justify-content: center;
+    align-items: stretch;
+    margin: 0;
+    gap: 10px;
+  }
+  .focus-notice .resume__actions .btn {
+    min-height: 42px;
+    border-radius: 14px;
+  }
+  .focus-notice .resume__reading {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .focus-workspace:has(.focus-notice) .focus-task__copy {
+    text-align: left;
+    align-items: start;
+  }
+  .focus-workspace:has(.focus-notice) .focus-controls .btn {
+    background: transparent;
+    color: var(--accent-strong);
+    border-color: transparent;
+  }
+  @media (max-width: 760px), (max-height: 560px) {
+    .focus-notice .resume {
+      display: flex;
+      gap: 6px;
+    }
+    .focus-notice .resume__actions {
+      flex-direction: row;
+      flex-wrap: wrap;
+    }
+  }
+}
+.file-info {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  gap: 5px;
+}
+.file-type {
+  display: grid;
+  place-items: center;
+  min-width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #234eb0;
+  background: #deeaff;
+}
+.file-type[data-format^='PPT'] {
+  color: #a03913;
+  background: #ffeadc;
+}
+.file-type[data-format^='PDF'] {
+  color: #a02436;
+  background: #ffe3e8;
+}
+.file-type[data-format^='XLS'] {
+  color: #146340;
+  background: #d6f6e7;
+}
+.plan-now {
+  display: flex;
+  gap: 14px;
+  background: var(--bg-soft);
+  padding: 14px;
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+.plan-now span {
+  flex: none;
+  color: var(--text-muted);
+}
+.transfer {
+  margin-top: 14px;
+  text-align: left;
+}
+.transfer summary {
+  cursor: pointer;
+  padding: 10px 0;
+  font-weight: 600;
+}
+.transfer[open] {
+  padding: 8px 16px 16px;
+  border-radius: 14px;
+  background: var(--bg-soft);
+  max-height: min(38vh, 320px);
+  overflow-y: auto;
+}
+.transfer textarea {
+  display: block;
+  margin: 14px 0;
+  width: 100%;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  resize: vertical;
+}
+.transfer > div {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+/* Keep the stage inside the available window. Recovery has its own measured scroll area. */
+body:has(fl-focus .focus-workspace):not(:has(fl-focus .focus-notice)) .content {
+  padding-bottom: 18px;
+}
+fl-focus .focus-workspace:not(:has(.focus-notice)) {
+  min-height: calc(100dvh - 72px);
+  .focus-stage {
+    gap: 18px;
+    padding-block: 16px 0;
+  }
+  .focus-progress-strip {
+    margin-bottom: 0;
+  }
+  .focus-task--ready {
+    margin-block: auto;
+    max-width: 660px;
+  }
+  .focus-task--active {
+    padding-block: 12px;
+    row-gap: 18px;
+  }
+  .focus-controls {
+    margin-top: 0;
+    justify-content: center;
+  }
+  .focus-plan {
+    padding: 0;
+    border: 0;
+  }
+  .focus-plan__panel {
+    margin-top: 10px;
+  }
+}
+fl-focus.journey {
+  .focus-task--ready,
+  .focus-task--complete,
+  .focus-notice {
+    box-shadow: 0 8px 28px #19396709;
+  }
+  .focus-task--ready .focus-task__action-row {
+    margin-top: 22px;
+  }
+  .focus-task--ready .btn--primary {
+    min-height: 46px;
+    min-width: 190px;
+  }
+  .focus-task--complete .focus-task__next-title {
+    font-size: 18px;
+    font-weight: 600;
+    line-height: 1.5;
+  }
+  .finish-mark {
+    box-shadow: 0 0 0 7px var(--focus-accent-faint);
+    margin-bottom: 20px;
+  }
+  .finish-summary {
+    font-size: 16px;
+    line-height: 1.5;
+  }
+  .focus-plan__summary {
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    color: var(--text);
+  }
+  .focus-plan__summary:hover {
+    border-color: var(--accent);
+  }
+  .focus-plan__summary > span:first-child {
+    font-weight: 600;
+  }
+  .focus-controls .btn {
+    border-radius: 14px;
+  }
+  .focus-task--active .step-answer__row {
+    align-items: center;
+    gap: 12px;
+  }
+  .focus-notice .resume__reading {
+    line-height: 1.55;
+  }
+  .focus-notice .resume__actions .btn {
+    min-height: 44px;
+  }
+}
+@media (min-width: 700px) and (max-width: 900px) {
+  fl-focus .focus-workspace:not(:has(.focus-notice)) .focus-task--active {
+    grid-template-columns: minmax(0, 1fr) 154px;
+    grid-template-areas: 'copy clock' 'controls controls';
+    text-align: left;
+    gap: 16px 28px;
+    .focus-clock {
+      width: 148px;
+    }
+    .focus-clock__value {
+      font-size: 32px;
+    }
+    .focus-task__meta {
+      justify-content: flex-start;
+    }
+    .focus-task__instructions {
+      margin-left: 0;
+    }
+    h2 {
+      margin-inline: 0;
+      font-size: 26px;
+    }
+    .step-answer__row {
+      flex-wrap: wrap;
+    }
+  }
+}
+@media (max-height: 720px) {
+  fl-focus .focus-workspace:not(:has(.focus-notice)) {
+    .focus-stage {
+      gap: 12px;
+      padding-top: 8px;
+    }
+    .focus-task--active {
+      padding-block: 4px;
+    }
+    .focus-task--complete,
+    .focus-task--ready {
+      padding-block: 22px;
+    }
+    .focus-task--active .step-answer__input {
+      height: 58px;
+    }
+    .focus-progress-strip {
+      gap: 6px;
+    }
+    .focus-controls {
+      gap: 6px;
+    }
+  }
+}
+@media (max-width: 699px) {
+  fl-focus .focus-workspace:not(:has(.focus-notice)) .focus-task--active .focus-clock {
+    width: 120px;
+  }
+  fl-focus .focus-task--active .focus-clock__value {
+    font-size: 28px;
+  }
+}
+@media (min-width: 800px) {
+  .grid:has(> .course:only-child) {
+    grid-template-columns: 1fr;
+  }
+  .grid > .course:only-child {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px 24px;
+    align-items: center;
+    padding: 22px 26px;
+  }
+  .grid > .course:only-child .row {
+    grid-column: 2;
+    grid-row: 1/4;
+    align-self: center;
+    margin: 0;
   }
 }

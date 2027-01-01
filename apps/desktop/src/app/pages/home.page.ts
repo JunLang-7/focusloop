@@ -1,10 +1,17 @@
 import { PreparationComponent } from '../components/preparation.component';
+import {
+  arrangeStudy,
+  studyChoices,
+  type StudyChoice,
+  type StudyPreview,
+} from '@focusloop/shared-types';
 import { Component, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
+import { FlightComponent } from '../components/flight.component';
+import { JourneyService } from '../core/journey.service';
 import { AppStateService } from '../core/app-state.service';
 import { I18nService } from '../core/i18n/i18n.service';
 import { STATE_KEYS } from '../core/i18n/labels';
-import type { MessageKey } from '../core/i18n/messages.en';
 import { MoodCheckinComponent } from '../components/mood-checkin.component';
 import { formatDuration } from '../core/format';
 import {
@@ -12,73 +19,219 @@ import {
   describeBytes,
   describeLimit,
   isFileDrag,
-  isImportableFileName,
   readImportFile,
   type ImportFileOutcome,
 } from '../core/import-file';
-
-/**
- * What an import is missing, in the order the form asks for it: a name, a name the parser can read,
- * and something to import. Each one is stated under the button rather than sent to the main process
- * to come back as a channel error.
- */
-type ImportProblem = 'missing' | 'format' | 'empty-text';
 
 /** Screen 1 of 5: continue, browse courses, import material. */
 @Component({
   selector: 'fl-home',
   standalone: true,
-  imports: [PreparationComponent, MoodCheckinComponent],
+  imports: [PreparationComponent, MoodCheckinComponent, FlightComponent],
+  styles: [
+    `
+      .departure {
+        position: relative;
+        overflow: hidden;
+        isolation: isolate;
+        padding: clamp(20px, 3vw, 38px);
+        border-radius: 24px;
+        border: 1px solid var(--accent-border);
+        background: linear-gradient(
+          115deg,
+          var(--bg-elevated) 22%,
+          color-mix(in srgb, var(--accent) 17%, var(--bg-elevated))
+        );
+      }
+      .departure:before,
+      .departure:after {
+        content: '';
+        position: absolute;
+        z-index: -1;
+        width: 70%;
+        height: 92%;
+        right: -14%;
+        bottom: -62%;
+        border-radius: 50%;
+        background: color-mix(in srgb, var(--accent) 12%, transparent);
+        transform: rotate(-13deg);
+      }
+      .departure:after {
+        right: 13%;
+        bottom: -80%;
+        transform: rotate(9deg);
+      }
+      .departure h1 {
+        font-size: clamp(26px, 3vw, 40px);
+        letter-spacing: -0.025em;
+        margin: 0 0 10px;
+      }
+      .departure h2 {
+        margin: 0 0 10px;
+      }
+      .departure fl-flight {
+        width: 100%;
+        max-width: 420px;
+        font-weight: 600;
+        margin-bottom: 14px;
+      }
+      .departure .steps {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 32px;
+        font-size: 13px;
+        margin: 10px 0;
+        padding-left: 18px;
+      }
+      .departure .btn {
+        margin-top: 12px;
+        padding: 11px 22px;
+        border-radius: 30px;
+      }
+      .course {
+        border-radius: 18px;
+        display: flex;
+        flex-direction: column;
+      }
+      .course .row {
+        margin-top: auto;
+        padding-top: 10px;
+      }
+      @media (min-width: 1050px) {
+        .departure {
+          padding-right: 35%;
+        }
+        .departure fl-flight {
+          position: absolute;
+          right: 3%;
+          width: 30%;
+          top: 50%;
+          transform: translateY(-50%);
+          flex-direction: column;
+          text-align: center;
+        }
+        .departure ::ng-deep svg {
+          max-width: 100%;
+          width: 240px;
+        }
+      }
+    `,
+    `
+      .plan-line {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+        padding: 12px 0;
+        border-bottom: 1px solid var(--border);
+        font-size: 14px;
+      }
+      .plan-line .topic {
+        flex: 1 1 180px;
+        overflow-wrap: anywhere;
+      }
+      .plan-line select {
+        font: inherit;
+        color: inherit;
+        background: var(--bg);
+        padding: 6px;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+      }
+      .plan-line input {
+        width: auto;
+        accent-color: var(--accent);
+      }
+      .plan-preview {
+        margin: 16px 0;
+        padding: 18px 20px;
+        background: var(--bg);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        overflow-wrap: anywhere;
+      }
+      .plan-preview h3 {
+        margin: 6px 0;
+      }
+      .plan-preview summary {
+        cursor: pointer;
+        color: var(--accent);
+        padding: 8px 0;
+      }
+      .plan-preview .btn--primary {
+        display: block;
+        margin-top: 14px;
+      }
+      .plan-preview p {
+        line-height: 1.6;
+        margin: 6px 0;
+      }
+    `,
+  ],
   template: `
-    <header class="page-head">
-      <div>
-        <p class="eyebrow">{{ t('home.eyebrow') }}</p>
-        <h1>{{ t('home.title') }}</h1>
-        <p class="muted">{{ t('home.subtitle') }}</p>
-      </div>
-    </header>
-    <fl-preparation />
+    <section
+      [class.departure]="journey.enabled()"
+      [class.card--accent]="journey.enabled() && !!snapshot()"
+    >
+      @if (journey.enabled()) {
+        <fl-flight
+          [mode]="snapshot() ? 'return' : 'home'"
+          [progress]="snapshot()?.progress?.completionRatio ?? 0.24"
+        />
+      }
+      <h1>{{ t('home.title') }}</h1>
 
-    @if (snapshot(); as current) {
-      <section class="card card--accent">
-        <div>
-          <p class="eyebrow">{{ t('home.current.title') }}</p>
-          <h2>{{ current.courseTitle ?? t('home.current.untitled') }}</h2>
-          <p class="muted small">
-            {{ currentMeta(current.progress.completedTasks, current.progress.totalTasks) }}
-          </p>
-        </div>
-        <div class="row">
-          <button type="button" class="btn btn--primary" (click)="goToFocus()">
-            {{ t('home.current.continue') }}
-          </button>
-        </div>
-      </section>
-    } @else {
-      <!--
+      @if (snapshot(); as current) {
+        <section [class.card]="!journey.enabled()" [class.card--accent]="!journey.enabled()">
+          <div>
+            <p class="eyebrow">{{ t('home.current.title') }}</p>
+            <h2>{{ current.courseTitle ?? t('home.current.untitled') }}</h2>
+            <p class="muted small">
+              {{ currentMeta(current.progress.completedTasks, current.progress.totalTasks) }}
+            </p>
+          </div>
+          <div class="row">
+            <button type="button" class="btn btn--primary" (click)="goToFocus()">
+              {{ t('home.current.continue') }}
+            </button>
+          </div>
+        </section>
+      } @else {
+        <!--
         Getting started (#21). It is here, and only here, because this is the moment the learner is
         deciding what to do next: with a session running the page has something better to say, and
         help that has to be dismissed or remembered is a nag rather than help. The order is an ordered
         list rather than a styled one because the order is the point - and it is announced as one.
       -->
-      <section class="card getting-started" data-testid="getting-started">
-        <p class="eyebrow">{{ t('home.start.eyebrow') }}</p>
-        <h2>{{ t('home.start.title') }}</h2>
-        <p class="muted">{{ t('home.empty') }}</p>
-        <ol class="steps">
-          <li>{{ t('home.start.step.course') }}</li>
-          <li>{{ t('home.start.step.session') }}</li>
-          <li>{{ t('home.start.step.task') }}</li>
-        </ol>
-        <p class="muted small">{{ t('home.start.back') }}</p>
-      </section>
-    }
+        <section
+          class="getting-started"
+          [class.card]="!journey.enabled()"
+          data-testid="getting-started"
+        >
+          <p class="muted">{{ t('home.empty') }}</p>
+          <details class="small muted" [open]="!journey.enabled()">
+            <summary style="cursor:pointer">{{ t('home.start.title') }}</summary>
+            <ol class="steps">
+              <li>{{ t('home.start.step.course') }}</li>
+              <li>{{ t('home.start.step.session') }}</li>
+              <li>{{ t('home.start.step.task') }}</li>
+            </ol>
+          </details>
+          <p class="muted small">{{ t('home.start.back') }}</p>
+          @if (journey.enabled() && courses()[0]; as first) {
+            <button class="btn btn--primary" data-testid="quick-course" (click)="start(first.id)">
+              {{ t('flight.start') }} · {{ first.title }}
+            </button>
+          }
+        </section>
+      }
+    </section>
 
+    <fl-preparation />
     <!--
       The daily check-in, on the page the learner lands on. It asks one question and is not a modal:
       the learning state is what the app can see, and how the day feels is what it has to be told.
     -->
-    <fl-mood-checkin />
 
     <section>
       <h2 class="section-title">{{ t('home.courses.title') }}</h2>
@@ -111,6 +264,9 @@ type ImportProblem = 'missing' | 'format' | 'empty-text';
     </section>
 
     <section>
+      <fl-mood-checkin />
+    </section>
+    <section>
       <h2 class="section-title">{{ t('home.import.title') }}</h2>
       <div class="card">
         <p class="muted small">{{ t('home.import.hint') }}</p>
@@ -128,6 +284,18 @@ type ImportProblem = 'missing' | 'format' | 'empty-text';
           test — needs to find. Keeping the real input in the tree, stretched across the zone and made
           transparent, is also what makes the zone reachable from the keyboard.
         -->
+        @if (onlineAvailable()) {
+          <label class="small"
+            ><input
+              type="checkbox"
+              data-testid="auto-analysis"
+              [checked]="autoAi()"
+              (change)="setAutoAi($event)"
+            />
+            {{ t('study.auto') }}</label
+          >
+          <p class="small muted">{{ t('study.privacy') }}</p>
+        }
         <div
           class="dropzone"
           [class.is-dragging]="dragging()"
@@ -161,8 +329,13 @@ type ImportProblem = 'missing' | 'format' | 'empty-text';
             of it. A name field alone left "which file did it read?" to be inferred.
           -->
           <div class="dropzone__file" data-testid="import-picked">
-            <span class="dropzone__file-name" [title]="file.name">{{ file.name }}</span>
-            <span class="muted small">{{ file.size }}</span>
+            <span class="file-type" [attr.data-format]="extension(file.name)" aria-hidden="true">{{
+              extension(file.name)
+            }}</span>
+            <span class="file-info"
+              ><strong class="dropzone__file-name" [title]="file.name">{{ file.name }}</strong>
+              <span class="muted small">{{ file.size }}</span></span
+            >
             <button
               type="button"
               class="btn btn--small btn--ghost"
@@ -179,63 +352,116 @@ type ImportProblem = 'missing' | 'format' | 'empty-text';
           <p class="dropzone__notice" data-testid="import-pick-notice">{{ notice }}</p>
         }
 
-        <label class="field">
-          <span>{{ t('home.import.fileName') }}</span>
-          <input
-            type="text"
-            data-testid="import-file-name"
-            [placeholder]="t('home.import.placeholder')"
-            [value]="fileName()"
-            (input)="onFileName($event)"
-          />
-          <span class="muted small">{{ t('home.import.nameHint') }}</span>
-        </label>
-        <details class="paste-fallback">
-          <summary>{{ t('home.import.pasteSummary') }}</summary>
-          <label class="field">
-            <span>{{ t('home.import.content') }}</span>
-            <textarea
-              rows="6"
-              [placeholder]="t('home.import.contentPlaceholder')"
-              [value]="content()"
-              (input)="onContent($event)"
-            ></textarea>
-          </label>
-        </details>
-        <!--
-          The button is disabled rather than allowed to fail. An empty file name used to reach the
-          IPC boundary and come back as a validation error naming the channel and the field, and a
-          name the parser cannot place still did: importing typed.rst answered with "Error invoking
-          remote method 'focusloop:material:import': MaterialParseError: Cannot determine a supported
-          format for typed.rst." — the main process describing its own contract rather than telling
-          the learner what to do about it. There are three rules now, and the third is the text: an
-          import with nothing in it made a course with no concepts in it, which reads as success and
-          is not one. All three are applied here, where the mistake is, and the reason is stated next
-          to the control instead of in a banner. One line states whichever rule is being broken.
-        -->
-        <div class="row">
-          <button
-            type="button"
-            class="btn"
-            data-testid="import-submit"
-            [disabled]="!canImport()"
-            (click)="importMaterial()"
-          >
-            {{ t('home.import.action') }}
-          </button>
-          @if (importProblem(); as problem) {
-            <span class="muted small" data-testid="import-needs-name">{{
-              t(PROBLEM_KEYS[problem])
-            }}</span>
-          } @else if (importSummary(); as summary) {
-            <span class="muted small" data-testid="import-summary">{{ summary }}</span>
-          }
-        </div>
+        @if (planning()) {
+          <p role="status">{{ t('study.working') }}</p>
+        }
+        @if (plan(); as preview) {
+          @let course = adjusted()!;
+          <section class="plan-preview" data-testid="study-preview">
+            <p class="eyebrow">{{ t(modeKeys[preview.mode]) }}</p>
+            <h3>{{ course.title }}</h3>
+            <p class="small">
+              {{
+                t('study.counts', {
+                  minutes: totalMinutes().toString(),
+                  tasks: course.microTasks.length.toString(),
+                  questions: course.quizzes.length.toString(),
+                })
+              }}
+            </p>
+            @if (preview.partial) {
+              <p class="small">{{ t('study.partial') }}</p>
+            }
+            @for (point of course.concepts.slice(0, 3); track point.id) {
+              <p class="small">· {{ point.summary }}</p>
+            }
+            @if (preview.mode !== 'existing') {
+              <details data-testid="adjust-plan">
+                <summary>{{ t('study.adjust') }}</summary>
+                @for (c of choices(); track c.id; let i = $index) {
+                  <div class="plan-line" data-testid="plan-line">
+                    <label class="topic"
+                      ><input
+                        type="checkbox"
+                        [checked]="c.included"
+                        [disabled]="c.included && course.concepts.length === 1"
+                        (change)="change(i, { included: !c.included })"
+                      />
+                      {{ topic(c.id) }}</label
+                    >
+                    @if (c.included) {
+                      @for (k of kinds; track k) {
+                        <label
+                          >{{ t(k === 'read' ? 'study.read' : 'study.quiz') }}
+                          <select [value]="c[k]" (change)="duration(i, k, $event)">
+                            @for (n of durations; track n) {
+                              <option [value]="n" [selected]="n === c[k]">
+                                {{ t('course.minutes', { minutes: n.toString() }) }}
+                              </option>
+                            }
+                          </select></label
+                        >
+                      }
+                    }
+                    <button class="btn btn--small" [disabled]="$first" (click)="move(i, -1)">
+                      {{ t('study.up') }}
+                    </button>
+                    <button class="btn btn--small" [disabled]="$last" (click)="move(i, 1)">
+                      {{ t('study.down') }}
+                    </button>
+                  </div>
+                }
+                <button class="btn btn--ghost" (click)="resetChoices()">
+                  {{ t('study.reset') }}
+                </button>
+              </details>
+            }
+            <details>
+              <summary>{{ t('study.steps') }}</summary>
+              <ol>
+                @for (step of course.microTasks; track step.id) {
+                  <li>
+                    <strong>{{ step.title }}</strong> ·
+                    {{ t('course.minutes', { minutes: step.estimatedMinutes.toString() }) }}
+                    <p class="small">{{ step.instructions }}</p>
+                  </li>
+                }
+              </ol>
+              @for (q of course.quizzes; track q.id) {
+                <p class="small">{{ q.question }}</p>
+              }
+            </details>
+            @if (onlineAvailable() && preview.mode !== 'ai' && preview.mode !== 'existing') {
+              <button
+                class="btn btn--small"
+                [disabled]="planning() || saving()"
+                (click)="prepare(true)"
+              >
+                {{ t('study.ai') }}
+              </button>
+            }
+            @if (snapshot()) {
+              <p class="small muted">{{ t('study.switch') }}</p>
+            }
+            <button
+              class="btn btn--primary"
+              data-testid="plan-start"
+              [disabled]="!canImport() || !course.microTasks.length"
+              (click)="importMaterial()"
+            >
+              {{ t('study.start') }}
+            </button>
+          </section>
+        }
+        @if (reading()) {
+          <p role="status">{{ t('home.import.reading') }}</p>
+        }
       </div>
     </section>
   `,
 })
 export class HomePage {
+  protected readonly journey = inject(JourneyService);
   private readonly state = inject(AppStateService);
   private readonly router = inject(Router);
   private readonly i18n = inject(I18nService);
@@ -243,49 +469,91 @@ export class HomePage {
   protected readonly t = this.i18n.t;
   protected readonly courses = this.state.courses;
   protected readonly snapshot = this.state.snapshot;
-  protected readonly importSummary = signal<string | null>(null);
-  /**
-   * Why the file that was just picked was not taken. Kept apart from `importSummary`, because the two
-   * answer different questions — what the import produced, and why there is nothing to import yet —
-   * and one slot let each overwrite the other.
-   */
   protected readonly pickNotice = signal<string | null>(null);
-  protected readonly fileName = signal('notes.md');
-  /**
-   * What the import is still missing, if anything — `null` when it may go ahead.
-   *
-   * Three rules, one line under the button. A name of nothing but spaces is still nothing: the main
-   * process rejects an empty `fileName` (`asString` in `electron/ipc/validate.ts`), and the renderer
-   * applies the same rule before sending rather than letting the learner meet it as a channel error.
-   * A name the parser cannot read is the same kind of mistake — no extension, or one it does not
-   * know — and it has the same answer: say so where the name is, rather than send it and come back
-   * with `Error invoking remote method 'focusloop:material:import': MaterialParseError: …`, which
-   * names a channel and an error class and not one thing to do about it. And the text has to be
-   * there: an import of nothing made a course with no concepts in it and reported it as a success.
-   */
-  protected readonly importProblem = computed<ImportProblem | null>(() => {
-    if (this.fileName().trim().length === 0) return 'missing';
-    if (!isImportableFileName(this.fileName())) return 'format';
-    return this.content().trim().length === 0 ? 'empty-text' : null;
+  private readonly fileName = signal('');
+  protected readonly plan = signal<StudyPreview | null>(null);
+  protected readonly autoAi = signal(false);
+  protected setAutoAi(event: Event) {
+    this.autoAi.set((event.target as HTMLInputElement).checked);
+    if (this.plan() && this.plan()?.mode !== 'existing') void this.prepare(this.autoAi());
+  }
+  protected readonly planning = signal(false);
+  protected readonly saving = signal(false);
+  protected readonly onlineAvailable = computed(() => this.state.model()?.offline === false);
+  protected readonly modeKeys = {
+    local: 'study.local',
+    ai: 'study.ready',
+    fallback: 'study.fallback',
+    existing: 'study.existing',
+  } as const;
+  protected readonly choices = signal<StudyChoice[]>([]);
+  protected readonly adjusted = computed(() => {
+    const p = this.plan();
+    if (!p) return null;
+    return p.mode === 'existing' ? p.course : arrangeStudy(p.course, this.choices());
   });
-  protected readonly canImport = computed(() => this.importProblem() === null);
-  protected readonly PROBLEM_KEYS: Record<ImportProblem, MessageKey> = {
-    missing: 'home.import.needFileName',
-    format: 'home.import.needFormat',
-    'empty-text': 'home.import.needText',
-  };
-  protected readonly content = signal('');
-  /** True while a file is being dragged over the zone, which is the zone's only visible feedback. */
+  protected resetChoices() {
+    const p = this.plan();
+    if (p) this.choices.set(studyChoices(p.course));
+  }
+  protected move(index: number, delta: number) {
+    const list = [...this.choices()];
+    const to = index + delta;
+    if (to < 0 || to >= list.length) return;
+    [list[index], list[to]] = [list[to]!, list[index]!];
+    this.choices.set(list);
+  }
+  protected change(index: number, patch: Partial<StudyChoice>) {
+    this.choices.update((list) => list.map((v, i) => (i === index ? { ...v, ...patch } : v)));
+  }
+  protected topic(id: string) {
+    return this.plan()?.course.concepts.find((c) => c.id === id)?.title;
+  }
+  protected readonly durations = Array.from({ length: 30 }, (_, i) => i + 1);
+  protected readonly totalMinutes = computed(
+    () => this.adjusted()?.microTasks.reduce((sum, v) => sum + v.estimatedMinutes, 0) ?? 0,
+  );
+  private generation = 0;
+  private invalidatePlan() {
+    this.generation++;
+    this.plan.set(null);
+    this.planning.set(false);
+  }
+  protected async prepare(online = false) {
+    if (!window.focusloop.planMaterial || !this.content().trim()) return;
+    const id = ++this.generation;
+    this.planning.set(true);
+    try {
+      const preview = await window.focusloop.planMaterial({
+        fileName: this.fileName(),
+        content: this.content(),
+        online,
+      });
+      if (id === this.generation) {
+        if (
+          !this.plan() ||
+          this.plan()?.course.id !== preview.course.id ||
+          preview.mode === 'existing'
+        )
+          this.choices.set(studyChoices(preview.course));
+        this.plan.set(preview);
+      }
+    } catch {
+      if (id === this.generation) this.pickNotice.set(this.t('study.failed'));
+    } finally {
+      if (id === this.generation) this.planning.set(false);
+    }
+  }
+  protected readonly reading = signal(false);
+  protected readonly canImport = computed(
+    () => !this.reading() && !this.planning() && !this.saving() && !!this.plan(),
+  );
+  private readonly content = signal('');
   protected readonly dragging = signal(false);
-  /**
-   * The file the form is holding, once one has been read.
-   *
-   * `null` for a paste, which is a name typed by hand and nothing else — and staying null then is
-   * right: a row claiming a file would be claiming something the app never read.
-   */
   protected readonly picked = signal<{ name: string; size: string } | null>(null);
   /** The formats the chooser offers, and the size it accepts. Both stated on the zone itself. */
-  protected readonly ACCEPTED_TYPES = '.txt,.text,.md,.markdown,.mdx,text/plain,text/markdown';
+  protected readonly ACCEPTED_TYPES =
+    '.ppt,.pptx,.xls,.xlsx,.pdf,.docx,.png,.jpg,.jpeg,.webp,.bmp,.tif,.tiff,.txt,.text,.md,.markdown,.mdx,text/plain,text/markdown';
   protected readonly fileLimit = describeLimit(MATERIAL_FILE_MAX_BYTES);
 
   protected currentMeta(completed: number, total: number): string {
@@ -305,22 +573,50 @@ export class HomePage {
     return formatDuration(this.snapshot()?.progress.elapsedMs ?? 0);
   }
 
-  protected onFileName(event: Event): void {
-    this.fileName.set((event.target as HTMLInputElement).value);
+  private readId = 0;
+  private async readMaterial(file: File): Promise<void> {
+    if (this.saving()) return;
+    const id = ++this.readId;
+    this.reading.set(true);
+    this.pickNotice.set(null);
+    try {
+      if (!/\.(pptx?|xlsx?|pdf|docx|png|jpe?g|webp|bmp|tiff?)$/i.test(file.name)) {
+        const result = await readImportFile(file);
+        if (id === this.readId) this.applyPickedFile(result, file.size);
+        return;
+      }
+      const response = await window.focusloop.readStudyDocument?.(file);
+      if (id !== this.readId) return;
+      const source = response?.source;
+      if (!source || source.truncated) {
+        const reason = response?.refusal?.reason;
+        this.pickNotice.set(
+          this.t(
+            reason === 'too-big'
+              ? 'home.import.largeDoc'
+              : reason === 'no-text'
+                ? 'home.import.noText'
+                : 'home.import.reject.unreadable',
+          ),
+        );
+        return;
+      }
+      this.applyPickedFile(
+        {
+          outcome: 'picked',
+          fileName: file.name.replace(/\.[^.]+$/, '.txt'),
+          content: source.text,
+        },
+        file.size,
+      );
+      this.picked.set({ name: file.name, size: describeBytes(file.size) });
+    } catch {
+      if (id === this.readId) this.pickNotice.set(this.t('home.import.reject.unreadable'));
+    } finally {
+      if (id === this.readId) this.reading.set(false);
+    }
   }
 
-  protected onContent(event: Event): void {
-    this.content.set((event.target as HTMLTextAreaElement).value);
-  }
-
-  /**
-   * Reads the picked file here, in the renderer.
-   *
-   * No IPC: `importMaterial(fileName, content)` takes text and always has, and an `<input
-   * type="file">` hands the renderer a `File` it can read itself. Opening the file in the main
-   * process would have meant a new channel, a filesystem read the renderer could aim, and a second
-   * place for translated words — all to reach the same two strings.
-   */
   protected onPickFile(event: Event): void {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
@@ -331,7 +627,7 @@ export class HomePage {
      */
     input.value = '';
     if (file === undefined) return;
-    void readImportFile(file).then((result) => this.applyPickedFile(result, file.size));
+    void this.readMaterial(file);
   }
 
   /**
@@ -364,19 +660,20 @@ export class HomePage {
     this.dragging.set(false);
     const file = event.dataTransfer?.files?.[0];
     if (file === undefined) return;
-    void readImportFile(file).then((result) => this.applyPickedFile(result, file.size));
+    void this.readMaterial(file);
   }
 
-  /**
-   * Empties the form back to a paste-shaped one: a name is the learner's to type, and the text is
-   * gone with the file it came from. The name is left alone rather than cleared, because a name is
-   * the one thing here that can be worth keeping.
-   */
+  protected extension(name: string) {
+    return name.split('.').pop()?.toUpperCase() ?? '';
+  }
   protected clearPicked(): void {
+    this.invalidatePlan();
+    this.readId++;
+    this.reading.set(false);
     this.picked.set(null);
+    this.fileName.set('');
     this.content.set('');
     this.pickNotice.set(null);
-    this.importSummary.set(null);
   }
 
   /**
@@ -385,10 +682,12 @@ export class HomePage {
    */
   private applyPickedFile(result: ImportFileOutcome, sizeBytes: number): void {
     if (result.outcome === 'picked') {
+      this.invalidatePlan();
       this.fileName.set(result.fileName);
       this.content.set(result.content);
+      void this.prepare(this.onlineAvailable() && this.autoAi());
       this.picked.set({ name: result.fileName, size: describeBytes(sizeBytes) });
-      this.importSummary.set(null);
+
       this.pickNotice.set(null);
       return;
     }
@@ -425,26 +724,29 @@ export class HomePage {
     void this.state.startSession(courseId).then(() => this.router.navigate(['/focus']));
   }
 
-  protected importMaterial(): void {
-    /*
-     * The last answer goes before the new import is sent.
-     *
-     * The line under the button answers "what did that press make", and it was left standing until the
-     * next answer arrived: while an import was in flight the counts on screen belonged to the press
-     * before it, and an import that came back empty or not at all left those counts standing as if
-     * they were its own. Clearing it keeps the line to the one import it describes.
-     */
-    this.importSummary.set(null);
-    void this.state.importMaterial(this.fileName(), this.content()).then((result) => {
-      this.importSummary.set(
-        result === null
-          ? null
-          : this.t('home.import.result', {
-              title: result.title,
-              concepts: String(result.conceptsCreated),
-              tasks: String(result.microTasksCreated),
-            }),
+  protected readonly kinds = ['read', 'quiz'] as const;
+  protected duration(i: number, k: 'read' | 'quiz', event: Event) {
+    this.change(i, { [k]: Number((event.target as HTMLSelectElement).value) });
+  }
+  protected async importMaterial() {
+    const plan = this.plan();
+    if (!plan || !this.canImport()) return;
+    this.saving.set(true);
+    try {
+      const result = await this.state.importMaterial(
+        this.fileName(),
+        this.content(),
+        plan.token,
+        plan.mode === 'existing' ? undefined : this.choices(),
       );
-    });
+      if (!result) return;
+      const old = this.snapshot()?.session.id;
+      await this.state.startSession(plan.course.id);
+      const session = this.snapshot()?.session;
+      if (session && session.id !== old && session.courseId === plan.course.id)
+        await this.router.navigate(['/focus'], { info: { startPlan: session.id } });
+    } finally {
+      this.saving.set(false);
+    }
   }
 }

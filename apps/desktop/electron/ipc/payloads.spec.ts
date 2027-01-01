@@ -32,6 +32,7 @@ import {
   parseSetAmbientSound,
   parseSetOnboarded,
   parseSetPresenceMode,
+  parseUsageSettings,
   parseSetReminderEnabled,
   parseSetReminderTime,
   parseSetClockFormat,
@@ -187,6 +188,24 @@ describe('the preload and the main process agree on every payload', () => {
     expect(() =>
       parseSetClockFormat(IPC_CHANNELS.setClockFormat, { clockFormat: '13h' }),
     ).toThrowError(/unsupported clock format/);
+  });
+
+  it('checks daily limits before configuring usage', () => {
+    const parse = (limits: unknown) =>
+      parseUsageSettings(IPC_CHANNELS.setUsage, { enabled: true, limits });
+    const limits = {
+      'app:test.exe': 1,
+      'site:example.com': 1440,
+      'group:browsers': 30,
+      'group:douyin': 5,
+    };
+    expect(parse(limits)).toEqual({ enabled: true, limits });
+    for (const minutes of [0, 1441, 1.5, '1', NaN]) {
+      expect(() => parse({ 'group:browsers': minutes })).toThrow();
+    }
+    for (const key of ['app:TEST.exe', 'group:other', 'site:example.com/path']) {
+      expect(() => parse({ [key]: 1 })).toThrow();
+    }
   });
 
   it('the presence channel accepts what the preload sends, and refuses a mode nobody implemented', () => {

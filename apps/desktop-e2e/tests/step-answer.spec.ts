@@ -121,6 +121,16 @@ test('a step records what the learner wrote, and answers a quiz it asks', async 
     await expect(page.getByTestId('quiz-verdict')).toHaveCount(0);
     await page.getByTestId('quiz-check').click();
     await expect(page.getByTestId('quiz-verdict')).toHaveAttribute('data-correct', 'true');
+    const transfer = page.getByTestId('transfer');
+    await transfer.locator('summary').click();
+    const draft = transfer.locator('textarea');
+    await draft.fill('A new example');
+    await page.getByTestId('next-challenge').click();
+    await expect(draft).toHaveValue('');
+    await page.getByTestId('next-challenge').click();
+    await page.getByTestId('next-challenge').click();
+    await expect(draft).toHaveValue('A new example');
+    await transfer.locator('summary').click();
     await expect(page.getByTestId('quiz-option-1')).toHaveAttribute('data-mark', 'right');
 
     /*

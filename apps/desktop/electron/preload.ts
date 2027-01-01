@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron';
+import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import {
   IPC_CHANNELS,
   type AgentMemoryScope,
@@ -23,11 +23,17 @@ const api: FocusLoopApi = {
 
   listCourses: () => ipcRenderer.invoke(IPC_CHANNELS.listCourses, payload.none()),
   getCourse: (courseId) => ipcRenderer.invoke(IPC_CHANNELS.getCourse, payload.courseId(courseId)),
+  planMaterial: (request) =>
+    ipcRenderer.invoke(IPC_CHANNELS.planMaterial, {
+      ...payload.importMaterial(request.fileName, request.content),
+      online: request.online,
+    }),
   importMaterial: (request) =>
-    ipcRenderer.invoke(
-      IPC_CHANNELS.importMaterial,
-      payload.importMaterial(request.fileName, request.content),
-    ),
+    ipcRenderer.invoke(IPC_CHANNELS.importMaterial, {
+      ...payload.importMaterial(request.fileName, request.content),
+      ...(request.choices ? { choices: request.choices } : {}),
+      ...(request.planToken ? { planToken: request.planToken } : {}),
+    }),
   listMaterials: () => ipcRenderer.invoke(IPC_CHANNELS.listMaterials, payload.none()),
 
   startSession: (request) =>
@@ -48,6 +54,11 @@ const api: FocusLoopApi = {
     ipcRenderer.invoke(IPC_CHANNELS.dispatchEvent, payload.dispatchEvent(request)),
   answerQuiz: (request) => ipcRenderer.invoke(IPC_CHANNELS.answerQuiz, payload.answerQuiz(request)),
   pickAnswerSource: () => ipcRenderer.invoke(IPC_CHANNELS.pickAnswerSource, payload.none()),
+  readStudyDocument: (file) =>
+    ipcRenderer.invoke(IPC_CHANNELS.extractAnswerSource, {
+      path: webUtils.getPathForFile(file),
+      study: true,
+    }),
   extractAnswerSource: (request) =>
     ipcRenderer.invoke(IPC_CHANNELS.extractAnswerSource, payload.answerSourcePath(request.path)),
   listEvents: (sessionId) =>
@@ -157,6 +168,9 @@ const api: FocusLoopApi = {
   },
   getPresenceLog: () => ipcRenderer.invoke(IPC_CHANNELS.getPresenceLog, payload.none()),
   clearPresenceLog: () => ipcRenderer.invoke(IPC_CHANNELS.clearPresenceLog, payload.none()),
+  getUsage: () => ipcRenderer.invoke(IPC_CHANNELS.getUsage, payload.none()),
+  setUsage: (settings) => ipcRenderer.invoke(IPC_CHANNELS.setUsage, settings),
+  clearUsage: () => ipcRenderer.invoke(IPC_CHANNELS.clearUsage, payload.none()),
 
   getModelSettings: () => ipcRenderer.invoke(IPC_CHANNELS.getModelSettings, payload.none()),
   getLlmSettings: () => ipcRenderer.invoke(IPC_CHANNELS.getLlmSettings, payload.none()),

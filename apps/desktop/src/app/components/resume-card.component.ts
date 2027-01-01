@@ -1,3 +1,4 @@
+import { JourneyService } from '../core/journey.service';
 import { Component, computed, effect, inject, input, signal, viewChild } from '@angular/core';
 import type { ElementRef, OnDestroy } from '@angular/core';
 import type { ResumeCardView } from '@focusloop/shared-types';
@@ -36,25 +37,26 @@ import {
           rather than left on the page behind it.
         -->
         <div class="resume" #panel tabindex="-1">
-          <header class="resume__header">
-            <p class="eyebrow">{{ t('resume.welcome') }}</p>
-            <h2>{{ title(view) }}</h2>
-            <p class="muted">{{ context(view) }}</p>
-          </header>
+          <div class="resume__reading">
+            <header class="resume__header">
+              <p class="eyebrow">{{ t('resume.welcome') }}</p>
+              <h2>{{ title(view) }}</h2>
+              <p class="muted">{{ context(view) }}</p>
+            </header>
 
-          @if (view.card.currentStep; as step) {
-            <p class="resume__step" data-testid="resume-step">
-              <strong>{{ t('resume.currentStep') }}</strong> {{ step }}
-            </p>
-          }
+            @if (view.card.currentStep; as step) {
+              <p class="resume__step" data-testid="resume-step">
+                <strong>{{ t('resume.currentStep') }}</strong> {{ step }}
+              </p>
+            }
 
-          @if (view.card.refresher; as refresher) {
-            <p class="resume__refresher" data-testid="resume-refresher">
-              {{ i18n.translate(refresher) }}
-            </p>
-          }
+            @if (view.card.refresher; as refresher) {
+              <p class="resume__refresher" data-testid="resume-refresher">
+                {{ i18n.translate(refresher) }}
+              </p>
+            }
 
-          <!--
+            <!--
             The check-in, and the only place a learner who has just come back can say what they
             remember before the app takes their word for it.
 
@@ -70,154 +72,154 @@ import {
             the whole point: until this existed, prose written on the way into a question lived only in
             the tutor's in-memory transcript and an agent could never be shown it.
           -->
-          @if (recall(); as step) {
-            <section class="resume__recall step-answer" data-testid="resume-recall">
-              @if (step.quiz; as quiz) {
-                <h3>{{ t('resume.recall.title') }}</h3>
-                <p class="step-answer__question" data-testid="recall-question">
-                  {{ quiz.question }}
-                </p>
-                <div
-                  class="step-answer__options"
-                  role="group"
-                  [attr.aria-label]="t('focus.quiz.options')"
-                >
-                  @for (option of quiz.options; track $index) {
-                    <button
-                      type="button"
-                      class="btn step-answer__option"
-                      [attr.data-testid]="'recall-option-' + $index"
-                      [attr.data-mark]="optionMark($index)"
-                      [class.is-chosen]="choice() === $index"
-                      [attr.aria-pressed]="choice() === $index"
-                      (click)="choose($index)"
-                    >
-                      {{ option }}
-                    </button>
-                  }
-                </div>
-                <div class="step-answer__actions">
-                  <button
-                    type="button"
-                    class="btn btn--small btn--primary"
-                    data-testid="recall-check"
-                    [disabled]="!quizCheckable()"
-                    (click)="checkQuiz()"
-                  >
-                    {{ t('focus.quiz.check') }}
-                  </button>
-                </div>
-                @if (verdict(); as result) {
-                  <p
-                    class="step-answer__verdict"
-                    [attr.data-correct]="result.correct"
-                    role="status"
-                    data-testid="recall-verdict"
-                  >
-                    {{ t(quizVerdictKey(result.correct)) }}
+            @if (recall(); as step) {
+              <section class="resume__recall step-answer" data-testid="resume-recall">
+                @if (step.quiz; as quiz) {
+                  <h3>{{ t('resume.recall.title') }}</h3>
+                  <p class="step-answer__question" data-testid="recall-question">
+                    {{ quiz.question }}
                   </p>
-                  <p class="muted" data-testid="recall-explanation">
-                    {{ t('focus.quiz.why') }}: {{ result.explanation }}
-                  </p>
-                }
-              } @else {
-                <h3>{{ t('resume.recall.title') }}</h3>
-                <!-- The box and its button on one line: on the card the box is a sentence or two, and a
-                     button on its own row below it costs a row of the notice for nothing. -->
-                <div class="step-answer__row">
-                  <textarea
-                    id="resume-recall"
-                    class="step-answer__input"
-                    rows="2"
-                    [attr.maxlength]="step.maxCharacters"
-                    [placeholder]="t('focus.answer.placeholder.recall')"
-                    data-testid="recall-input"
-                    [value]="answer()"
-                    (input)="onAnswerInput($event)"
-                  ></textarea>
+                  <div
+                    class="step-answer__options"
+                    role="group"
+                    [attr.aria-label]="t('focus.quiz.options')"
+                  >
+                    @for (option of quiz.options; track $index) {
+                      <button
+                        type="button"
+                        class="btn step-answer__option"
+                        [attr.data-testid]="'recall-option-' + $index"
+                        [attr.data-mark]="optionMark($index)"
+                        [class.is-chosen]="choice() === $index"
+                        [attr.aria-pressed]="choice() === $index"
+                        (click)="choose($index)"
+                      >
+                        {{ option }}
+                      </button>
+                    }
+                  </div>
                   <div class="step-answer__actions">
                     <button
                       type="button"
                       class="btn btn--small btn--primary"
-                      data-testid="recall-record"
-                      [disabled]="!recordable()"
-                      (click)="record()"
+                      data-testid="recall-check"
+                      [disabled]="!quizCheckable()"
+                      (click)="checkQuiz()"
                     >
-                      {{ t('resume.recall.save') }}
-                    </button>
-                    <button
-                      type="button"
-                      class="btn btn--small btn--quiet"
-                      data-testid="recall-attach"
-                      (click)="attach()"
-                    >
-                      {{ t('focus.answer.attach') }}
+                      {{ t('focus.quiz.check') }}
                     </button>
                   </div>
-                </div>
-                @if (sourceNote(); as note) {
-                  <!-- One slot, one line: the hint says what to do until a file has been read, and then
-                       the note says what was read. -->
-                  <p class="muted" role="status" data-testid="recall-source-note">
-                    {{ t(note.key, note.params) }}
-                  </p>
+                  @if (verdict(); as result) {
+                    <p
+                      class="step-answer__verdict"
+                      [attr.data-correct]="result.correct"
+                      role="status"
+                      data-testid="recall-verdict"
+                    >
+                      {{ t(quizVerdictKey(result.correct)) }}
+                    </p>
+                    <p class="muted" data-testid="recall-explanation">
+                      {{ t('focus.quiz.why') }}: {{ result.explanation }}
+                    </p>
+                  }
                 } @else {
-                  <p class="muted">{{ t('resume.recall.hint') }}</p>
-                }
-                @if (answerTooLong()) {
-                  <p class="step-answer__error" role="alert" data-testid="recall-too-long">
-                    {{ t('focus.answer.tooLong', { count: answerLimit() }) }}
-                  </p>
-                }
-                @if (recorded()) {
-                  <p class="muted" role="status" data-testid="recall-recorded">
-                    {{ t('resume.recall.recorded') }}
-                  </p>
-                }
-              }
-            </section>
-          }
-
-          <div class="resume__grid">
-            <section>
-              <h3>{{ t('resume.done') }}</h3>
-              @if (view.card.completed.length === 0) {
-                <p class="muted">{{ t('resume.nothingDone') }}</p>
-              } @else {
-                <ul data-testid="resume-done">
-                  @for (item of view.card.completed; track item) {
-                    <li>{{ item }}</li>
+                  <h3>{{ t('resume.recall.title') }}</h3>
+                  <!-- The box and its button on one line: on the card the box is a sentence or two, and a
+                     button on its own row below it costs a row of the notice for nothing. -->
+                  <div class="step-answer__row">
+                    <textarea
+                      id="resume-recall"
+                      class="step-answer__input"
+                      rows="2"
+                      [attr.maxlength]="step.maxCharacters"
+                      [placeholder]="t('focus.answer.placeholder.recall')"
+                      data-testid="recall-input"
+                      [value]="answer()"
+                      (input)="onAnswerInput($event)"
+                    ></textarea>
+                    <div class="step-answer__actions">
+                      <button
+                        type="button"
+                        class="btn btn--small btn--primary"
+                        data-testid="recall-record"
+                        [disabled]="!recordable()"
+                        (click)="record()"
+                      >
+                        {{ t('resume.recall.save') }}
+                      </button>
+                      <button
+                        type="button"
+                        class="btn btn--small btn--quiet"
+                        data-testid="recall-attach"
+                        (click)="attach()"
+                      >
+                        {{ t('focus.answer.attach') }}
+                      </button>
+                    </div>
+                  </div>
+                  @if (sourceNote(); as note) {
+                    <!-- One slot, one line: the hint says what to do until a file has been read, and then
+                       the note says what was read. -->
+                    <p class="muted" role="status" data-testid="recall-source-note">
+                      {{ t(note.key, note.params) }}
+                    </p>
+                  } @else {
+                    <p class="muted">{{ t('resume.recall.hint') }}</p>
                   }
-                </ul>
-              }
-            </section>
-
-            <section>
-              <h3>{{ t('resume.open') }}</h3>
-              @if (view.card.unresolved.length === 0) {
-                <p class="muted">{{ t('resume.nothingOpen') }}</p>
-              } @else {
-                <ul data-testid="resume-open">
-                  @for (item of view.card.unresolved; track item) {
-                    <li>{{ item }}</li>
+                  @if (answerTooLong()) {
+                    <p class="step-answer__error" role="alert" data-testid="recall-too-long">
+                      {{ t('focus.answer.tooLong', { count: answerLimit() }) }}
+                    </p>
                   }
-                </ul>
-              }
-            </section>
-          </div>
+                  @if (recorded()) {
+                    <p class="muted" role="status" data-testid="recall-recorded">
+                      {{ t('resume.recall.recorded') }}
+                    </p>
+                  }
+                }
+              </section>
+            }
 
-          <!--
+            <div class="resume__grid">
+              <section>
+                <h3>{{ t('resume.done') }}</h3>
+                @if (view.card.completed.length === 0) {
+                  <p class="muted">{{ t('resume.nothingDone') }}</p>
+                } @else {
+                  <ul data-testid="resume-done">
+                    @for (item of view.card.completed; track item) {
+                      <li>{{ item }}</li>
+                    }
+                  </ul>
+                }
+              </section>
+
+              <section>
+                <h3>{{ t('resume.open') }}</h3>
+                @if (view.card.unresolved.length === 0) {
+                  <p class="muted">{{ t('resume.nothingOpen') }}</p>
+                } @else {
+                  <ul data-testid="resume-open">
+                    @for (item of view.card.unresolved; track item) {
+                      <li>{{ item }}</li>
+                    }
+                  </ul>
+                }
+              </section>
+            </div>
+
+            <!--
             Where you were, and the check-in.
             The next step stays even though the step below spells it out: after a MICRO_START or a
             SIMPLIFY the card's own estimate is the narrowed task's (AG5.6), and that number is what a
             learner plans the next few minutes around — the one thing on this card that must not be
             replaced by the step's own.
           -->
-          <p class="resume__next">
-            <strong>{{ t('resume.nextStep') }}</strong> {{ nextAction(view) }}
-            <span class="pill">{{ minutes(view.card.estimatedMinutes) }}</span>
-          </p>
-
+            <p class="resume__next">
+              <strong>{{ t('resume.nextStep') }}</strong> {{ nextAction(view) }}
+              <span class="pill">{{ minutes(view.card.estimatedMinutes) }}</span>
+            </p>
+          </div>
           <footer class="resume__actions">
             <button
               type="button"
@@ -225,7 +227,7 @@ import {
               data-testid="resume-continue"
               (click)="continue()"
             >
-              {{ t('resume.continue') }}
+              {{ t(inline() && journey.enabled() ? 'resume.focusAgain' : 'resume.continue') }}
             </button>
             <button
               type="button"
@@ -246,6 +248,7 @@ export class ResumeCardComponent implements OnDestroy {
   protected readonly i18n = inject(I18nService);
 
   /** In the focus notice slot this is non-modal: no overlay, focus theft or Tab trap. */
+  readonly journey = inject(JourneyService);
   readonly inline = input(false);
   protected readonly t = this.i18n.t;
   protected readonly card = this.state.resumeCard;
