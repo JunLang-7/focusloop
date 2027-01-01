@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   changePreparation,
+  idlePreparation,
   mergePreparation,
   preparationDue,
   preparationLog,
   readPreparation,
+  restorePreparation,
   startPreparation,
 } from './preparation';
 
@@ -51,5 +53,46 @@ describe('time before focus', () => {
     expect(mergePreparation(closed, later)).toEqual(closed);
     expect(preparationDue(closed)).toBeNull();
     expect(changePreparation(closed, 'open', 95_000).openedAt).toBe(95_000);
+  });
+  it('starts idle without auto-opening on restore, and keeps closed or active rounds as saved', () => {
+    const fresh = restorePreparation(null);
+    expect(fresh.round).toEqual(idlePreparation());
+    expect(fresh.round).toMatchObject({ openedAt: 0, closedAt: 0, focusedAt: null });
+    expect(preparationDue(fresh.round)).toBeNull();
+    expect(changePreparation(fresh.round, 'focus', 10_000)).toEqual(fresh.round);
+    expect(preparationLog([], changePreparation(fresh.round, 'focus', 10_000))).toEqual([]);
+
+    const closed = changePreparation(changePreparation(first, 'focus', 20_000), 'close', 30_000);
+    const restoredClosed = restorePreparation(JSON.stringify({ round: closed, history: [] }));
+    expect(restoredClosed.round).toEqual(closed);
+    expect(preparationDue(restoredClosed.round)).toBeNull();
+
+    const restoredActive = restorePreparation(JSON.stringify({ round: first, history: [] }));
+    expect(restoredActive.round).toEqual(first);
+    expect(preparationDue(restoredActive.round)).toBe(301_000);
+  });
+  it('keeps reminder minutes chosen while idle and adopts an active peer when merging', () => {
+    const idle = idlePreparation();
+    const configured = changePreparation(idle, 10, 5_000);
+    expect(preparationDue(configured)).toBeNull();
+    expect(configured.minutes).toBe(10);
+    const started = changePreparation(configured, 'open', 20_000);
+    expect(preparationDue(started)).toBe(620_000);
+
+    expect(mergePreparation(idle, first)).toEqual(first);
+    expect(mergePreparation(first, idle)).toEqual(first);
+    const idleSync = mergePreparation(idle, configured);
+    expect(preparationDue(idleSync)).toBeNull();
+    expect(idleSync.minutes).toBe(10);
+  });
+  it('restarts an active round without logging it and prevents peers from reviving the old start', () => {
+    const restarted = changePreparation(first, 'restart', 120_000);
+    expect(restarted.openedAt).toBe(120_001);
+    expect(restarted.focusedAt).toBeNull();
+    expect(restarted.closedAt).toBeNull();
+    expect(restarted.previousClose).toBe(120_000);
+    expect(preparationLog([], restarted)).toEqual([]);
+    expect(mergePreparation(first, restarted)).toEqual(restarted);
+    expect(mergePreparation(restarted, first)).toEqual(restarted);
   });
 });

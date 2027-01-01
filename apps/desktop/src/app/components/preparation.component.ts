@@ -29,6 +29,7 @@ import { formatClock, formatDuration } from '../core/format';
       @let waiting = due !== null;
       @let late = due !== null && now() >= due;
       @let focused = round.focusedAt !== null && round.closedAt === null;
+      @let skipped = round.openedAt > 0 && round.closedAt !== null && round.focusedAt === null;
       @if (compact()) {
         @if (waiting) {
           <span class="small" [class.late]="late" data-testid="preparation-compact"
@@ -41,7 +42,13 @@ import { formatClock, formatDuration } from '../core/format';
           <div class="line">
             <div class="reading">
               <strong class="time" role="timer" data-testid="preparation-time">
-                {{ duration((round.closedAt ?? now()) - (round.focusedAt ?? round.openedAt)) }}
+                {{
+                  waiting || focused
+                    ? duration(now() - (round.focusedAt ?? round.openedAt))
+                    : round.focusedAt !== null
+                      ? duration(round.focusedAt - round.openedAt)
+                      : duration(0)
+                }}
               </strong>
               <div>
                 <strong role="status" [class.late]="late">{{
@@ -52,7 +59,9 @@ import { formatClock, formatDuration } from '../core/format';
                         ? 'prep.ready'
                         : focused
                           ? 'prep.focused'
-                          : 'prep.closed'
+                          : round.focusedAt !== null
+                            ? 'prep.closed'
+                            : 'prep.idle'
                   )
                 }}</strong>
                 <p class="small muted">
@@ -60,8 +69,10 @@ import { formatClock, formatDuration } from '../core/format';
                     {{ late ? t('prep.putDown') : t('prep.when', { time: clock(due) }) }}
                   } @else if (round.focusedAt !== null) {
                     {{ t('prep.took', { duration: duration(round.focusedAt - round.openedAt) }) }}
-                  } @else {
+                  } @else if (skipped) {
                     {{ t('prep.skipped') }}
+                  } @else {
+                    {{ t('prep.idleHint') }}
                   }
                 </p>
               </div>
@@ -82,6 +93,14 @@ import { formatClock, formatDuration } from '../core/format';
                 <button
                   class="btn btn--ghost"
                   type="button"
+                  (click)="act('restart')"
+                  data-testid="preparation-restart"
+                >
+                  {{ t('prep.restart') }}
+                </button>
+                <button
+                  class="btn btn--ghost"
+                  type="button"
                   (click)="act('close')"
                   data-testid="preparation-skip"
                 >
@@ -96,14 +115,36 @@ import { formatClock, formatDuration } from '../core/format';
                   {{ t('prep.start') }}
                 </button>
               } @else if (!studying()) {
-                <button
-                  class="btn"
-                  type="button"
-                  (click)="act(focused ? 'close' : 'open')"
-                  data-testid="preparation-next"
-                >
-                  {{ t(focused ? 'prep.end' : 'prep.again') }}
-                </button>
+                @if (!focused) {
+                  <select
+                    [attr.aria-label]="t('prep.delay')"
+                    data-testid="preparation-minutes"
+                    (change)="choose($event)"
+                  >
+                    @for (m of minutes; track m) {
+                      <option [value]="m" [selected]="round.minutes === m">
+                        {{ t('prep.minutes', { count: '' + m }) }}
+                      </option>
+                    }
+                  </select>
+                  <button
+                    class="btn btn--primary"
+                    type="button"
+                    (click)="act('open')"
+                    data-testid="preparation-next"
+                  >
+                    {{ t(round.focusedAt !== null ? 'prep.again' : 'prep.begin') }}
+                  </button>
+                } @else {
+                  <button
+                    class="btn"
+                    type="button"
+                    (click)="act('close')"
+                    data-testid="preparation-next"
+                  >
+                    {{ t('prep.end') }}
+                  </button>
+                }
               }
             </div>
           </div>
