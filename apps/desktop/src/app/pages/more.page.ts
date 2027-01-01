@@ -114,8 +114,9 @@ import { reflectionView } from '../core/reflection-view';
       }
     </section>
 
-    @if (summary(); as value) {
-      @if (outcomeRows().length) {
+    <details data-testid="more-reports">
+      <summary style="cursor:pointer;padding:16px 0">{{ t('usage.reports') }}</summary>
+      @if (summary(); as value) {
         <section>
           <h2 class="section-title">{{ t('more.outcomes') }}</h2>
           <div class="card">
@@ -164,8 +165,7 @@ import { reflectionView } from '../core/reflection-view';
             }
           </div>
         </section>
-      }
-      @if (rescueRows().length) {
+
         <section>
           <h2 class="section-title">{{ t('more.rescues') }}</h2>
           <div class="card">
@@ -196,9 +196,7 @@ import { reflectionView } from '../core/reflection-view';
           </div>
         </section>
       }
-    }
-    <details data-testid="more-reports">
-      <summary style="cursor:pointer;padding:16px 0">{{ t('study.details') }}</summary>
+
       <section>
         <h2 class="section-title">{{ t('more.bridge') }}</h2>
         <div class="card">

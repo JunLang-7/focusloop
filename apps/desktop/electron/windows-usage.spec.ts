@@ -50,6 +50,17 @@ it('issues a single limit for the current sample and invalidates older callbacks
   expect(error).not.toHaveBeenCalled();
 });
 
+it('reports access denial without exposing a process or stopping later samples', () => {
+  const { stdout, sample, error, stop } = setup();
+  stdout.write('ready\n1\tdenied\n');
+  expect(sample).toHaveBeenCalledWith('', 0, expect.any(Function), 'denied');
+  vi.advanceTimersByTime(1000);
+  stdout.write('2\t0\tDemo.exe\n');
+  expect(sample).toHaveBeenLastCalledWith('demo.exe', 0, expect.any(Function));
+  expect(error).not.toHaveBeenCalled();
+  stop();
+});
+
 it('drops a delayed reply across sleep without queuing missed ticks', () => {
   const { stdin, stdout, sample, stop } = setup();
   stdout.write('ready\n');

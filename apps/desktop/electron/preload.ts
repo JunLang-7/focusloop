@@ -171,6 +171,8 @@ const api: FocusLoopApi = {
   getUsage: () => ipcRenderer.invoke(IPC_CHANNELS.getUsage, payload.none()),
   setUsage: (settings) => ipcRenderer.invoke(IPC_CHANNELS.setUsage, settings),
   clearUsage: () => ipcRenderer.invoke(IPC_CHANNELS.clearUsage, payload.none()),
+  usagePair: (request) => ipcRenderer.invoke(IPC_CHANNELS.usagePair, request),
+  extendUsage: (key) => ipcRenderer.invoke(IPC_CHANNELS.extendUsage, key),
 
   getModelSettings: () => ipcRenderer.invoke(IPC_CHANNELS.getModelSettings, payload.none()),
   getLlmSettings: () => ipcRenderer.invoke(IPC_CHANNELS.getLlmSettings, payload.none()),

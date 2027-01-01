@@ -1,4 +1,9 @@
-import type { UsageSettings } from '@focusloop/shared-types';
+import {
+  type UsageSettings,
+  douyinDomains,
+  usageExecutable as executable,
+  usageSiteName as siteName,
+} from '@focusloop/shared-types';
 
 const browsers = new Set([
   'chrome.exe',
@@ -41,30 +46,17 @@ const protectedApps = new Set([
   'systemsettings.exe',
   'applicationframehost.exe',
   'securityhealthsystray.exe',
+  'textinputhost.exe',
+  'sechealthui.exe',
+  'credentialuibroker.exe',
+  'runtimebroker.exe',
+  'osk.exe',
+  'magnify.exe',
+  'narrator.exe',
+  'utilman.exe',
   'consent.exe',
   'focusloop.exe',
 ]);
-const douyinDomains = ['douyin.com', 'iesdouyin.com', 'douyinvod.com', 'douyincdn.com'];
-
-function executable(value: string): string {
-  const name = value
-    .trim()
-    .toLowerCase()
-    .replace(/^.*[\\/]/, '');
-  if (!name) return '';
-  if (name === 'edge' || name === 'edge.exe') return 'msedge.exe';
-  if (/^(douyin|抖音)(\.exe)?$/.test(name)) return 'douyin.exe';
-  return name.endsWith('.exe') ? name : name + '.exe';
-}
-
-function siteName(host: string): string {
-  const name = host.trim().toLowerCase().replace(/\.$/, '');
-  if (!/^[a-z0-9_-]+(\.[a-z0-9_-]+)*$/.test(name)) return '';
-  return douyinDomains.some((domain) => name === domain || name.endsWith('.' + domain))
-    ? 'douyin.com'
-    : name;
-}
-
 type Totals = Record<string, number>;
 
 export function addUsage(usedMs: Totals, exe: string, host: string, ms: number): void {
@@ -82,9 +74,7 @@ export function addUsage(usedMs: Totals, exe: string, host: string, ms: number):
   if (site === 'douyin.com') add('group:douyin');
 }
 
-function reached(settings: UsageSettings, usedMs: Totals, key: string): boolean {
-  const minutes = settings.limits[key] ?? 0;
-  if (!settings.enabled || !(minutes >= 1 && minutes <= 1440)) return false;
+function totalFor(usedMs: Totals, key: string): number {
   let total = usedMs[key] ?? 0;
   if (key.startsWith('site:')) {
     const suffix = '.' + key.slice(5);
@@ -92,7 +82,42 @@ function reached(settings: UsageSettings, usedMs: Totals, key: string): boolean 
       if (host.startsWith('site:') && host.endsWith(suffix)) total += ms;
     }
   }
-  return total >= minutes * 60000;
+  return total;
+}
+
+export function reached(settings: UsageSettings, usedMs: Totals, key: string): boolean {
+  const minutes = settings.limits[key] ?? 0;
+  return (
+    settings.enabled && minutes >= 1 && minutes <= 1440 && totalFor(usedMs, key) >= minutes * 60000
+  );
+}
+
+export function crossedUsageWarning(minutes: number, previous: number, total: number): boolean {
+  if (minutes < 1 || minutes > 1440) return false;
+  const budget = minutes * 60000;
+  const threshold = budget - Math.min(60000, budget / 2);
+  return total < budget && total >= threshold && previous < threshold;
+}
+
+/** One alert per crossing, including when several nested budgets cross together. */
+export function recordUsage(
+  settings: UsageSettings,
+  usedMs: Totals,
+  exe: string,
+  host: string,
+  ms: number,
+  remote?: Totals,
+): boolean {
+  if (!settings.enabled) return false;
+  const delta: Totals = {};
+  addUsage(delta, exe, host, ms);
+  for (const [key, value] of Object.entries(delta)) usedMs[key] = (usedMs[key] ?? 0) + value;
+  return Object.entries(settings.limits).some(([key, minutes]) => {
+    const added = totalFor(delta, key);
+    if (!added) return false;
+    const total = totalFor(usedMs, key) + (remote?.[key] ?? 0);
+    return crossedUsageWarning(minutes, total - added, total);
+  });
 }
 
 export function limitedApp(settings: UsageSettings, usedMs: Totals, exe: string): boolean {

@@ -48,6 +48,7 @@ public static class UsageWindow {
       if (p.SessionId == 0 || !IsProcessCritical(p.Handle, out critical) || critical) return null;
       name = p.ProcessName.ToLowerInvariant();
       switch (name) {
+        case "osk": case "magnify": case "narrator": case "utilman":
         case "explorer": case "dwm": case "winlogon": case "logonui": case "lockapp":
         case "sihost": case "shellexperiencehost": case "startmenuexperiencehost":
         case "searchhost": case "searchapp": case "textinputhost": case "taskmgr":
@@ -111,7 +112,12 @@ public static class UsageWindow {
           Console.WriteLine(token + "\t" + idle + "\t" + name + ".exe");
           continue;
         }
-      } catch (ArgumentException) {} catch (System.ComponentModel.Win32Exception) {}
+      } catch (ArgumentException) {} catch (System.ComponentModel.Win32Exception ex) {
+        if (ex.NativeErrorCode == 5) {
+          Console.WriteLine(token + "\tdenied");
+          continue;
+        }
+      }
       Console.WriteLine(token);
     }
   }
@@ -121,7 +127,7 @@ public static class UsageWindow {
 `;
 
 export function watchForeground(
-  onSample: (exe: string, idleSeconds: number, limit: () => void) => void,
+  onSample: (exe: string, idleSeconds: number, limit: () => void, issue?: 'denied') => void,
   onError: () => void,
 ): () => void {
   const noop = () => {};
@@ -197,6 +203,7 @@ export function watchForeground(
     pending = false;
     const fresh = () => !stopped && id === String(sequence) && Math.abs(Date.now() - sent) < 1000;
     if (ms === undefined || !fresh()) return onSample('', 0, noop);
+    if (ms === 'denied' && exe === undefined) return onSample('', 0, noop, 'denied');
     if (
       extra !== undefined ||
       !exe ||

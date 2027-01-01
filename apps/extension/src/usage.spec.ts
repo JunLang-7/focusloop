@@ -27,17 +27,18 @@ it.each(['expiry', 'disconnect', 'disable'])(
     const rules = vi.fn(async () => {});
     const event = { addListener: vi.fn() };
     const changed = vi.fn();
+    const messages = vi.fn();
     const key = 'focusloop-bridge-settings';
     vi.stubGlobal('chrome', {
       storage: {
         local: { get: async () => ({ [key]: settings }) },
         onChanged: { addListener: changed },
       },
-      runtime: { onMessage: event, getURL: (path: string) => path },
+      runtime: { onMessage: { addListener: messages }, getURL: (path: string) => path },
       alarms: { onAlarm: event },
       permissions: { contains: async () => true, onRemoved: event },
-      windows: { getLastFocused: async () => win },
-      tabs: { query, update },
+      windows: { getLastFocused: async () => ({ ...win }) },
+      tabs: { query, update, get: async () => ({ ...tab }) },
       declarativeNetRequest: {
         updateSessionRules: rules,
         RuleActionType: { BLOCK: 'block' },
@@ -82,16 +83,60 @@ it.each(['expiry', 'disconnect', 'disable'])(
       host: 'a.douyin.com',
     });
     expect(update).toHaveBeenCalledWith(2, { url: 'blocked.html' });
+    // The window loses focus while the active tab query is in flight.
+    query.mockImplementationOnce(async () => {
+      win.focused = false;
+      return [tab];
+    });
+    policy(['douyin.com']);
+    await tick();
+    expect(JSON.parse(send.mock.lastCall?.[0]).host).toBe('');
+    expect(update).toHaveBeenCalledTimes(1);
+    win.focused = true;
+    policy(['douyin.com']);
+    // The tab navigates away between the initial query and enforcement.
+    const stale = { ...tab };
     tab.url = 'https://notdouyin.com';
+    query.mockResolvedValueOnce([stale]);
+    await tick();
+    expect(JSON.parse(send.mock.lastCall?.[0]).host).toBe('');
+    expect(update).toHaveBeenCalledTimes(1);
+    policy(['douyin.com']);
     await tick();
     tab.active = false;
     tab.url = 'https://douyin.com';
     await tick();
+    expect(JSON.parse(send.mock.lastCall?.[0]).host).toBe('');
     tab.active = true;
     win.focused = false;
     await tick();
     expect(JSON.parse(send.mock.lastCall?.[0]).host).toBe('');
     win.focused = true;
+    policy(['douyin.com']);
+    Object.assign(tab, { pendingUrl: 'https://example.org/' });
+    await tick();
+    expect(JSON.parse(send.mock.lastCall?.[0]).host).toBe('');
+    Object.assign(tab, { pendingUrl: undefined, windowId: 2 });
+    await tick();
+    expect(JSON.parse(send.mock.lastCall?.[0]).host).toBe('');
+    tab.windowId = 1;
+    for (const field of ['incognito', 'discarded', 'frozen']) {
+      policy(['douyin.com']);
+      Object.assign(tab, { [field]: true });
+      await tick();
+      expect(JSON.parse(send.mock.lastCall?.[0]).host).toBe('');
+      expect(update).toHaveBeenCalledTimes(1);
+      Object.assign(tab, { [field]: false });
+    }
+    for (const state of [{ incognito: true }, { state: 'minimized' }]) {
+      policy(['douyin.com']);
+      Object.assign(win, state);
+      const count = query.mock.calls.length;
+      await tick();
+      expect(query).toHaveBeenCalledTimes(count);
+      expect(JSON.parse(send.mock.lastCall?.[0]).host).toBe('');
+      Object.assign(win, { incognito: false, state: 'normal' });
+    }
     policy(['*']);
     await tick();
     expect(update).toHaveBeenCalledTimes(1);
@@ -107,9 +152,24 @@ it.each(['expiry', 'disconnect', 'disable'])(
         ],
       },
     ]);
+    const previousWrites = rules.mock.calls.length;
+    rules.mockRejectedValueOnce(new Error('temporary rule removal failure'));
     if (reason === 'disable') await toggle(false);
     if (reason === 'disconnect') ws.onclose?.(new Event('close') as CloseEvent);
     await vi.advanceTimersByTimeAsync(reason === 'expiry' ? 4000 : 0);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(rules.mock.calls.length).toBeGreaterThanOrEqual(previousWrites + 2);
     expect(rules.mock.lastCall).toEqual([{ removeRuleIds: [10001], addRules: [] }]);
+    if (reason === 'disable') {
+      const respond = vi.fn();
+      rules.mockRejectedValue(new Error('persistent failure'));
+      messages.mock.calls[0]?.[0]({ type: 'usage-stop' }, {}, respond);
+      await vi.advanceTimersByTimeAsync(500);
+      expect(respond).toHaveBeenCalledWith(false);
+      rules.mockResolvedValue(undefined);
+      messages.mock.calls[0]?.[0]({ type: 'usage-stop' }, {}, respond);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(respond).toHaveBeenLastCalledWith(true);
+    }
   },
 );

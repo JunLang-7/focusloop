@@ -1,4 +1,5 @@
-import { BrowserWindow, Menu, Notification, app } from 'electron';
+import { createUsage } from './usage';
+import { BrowserWindow, Menu, Notification, app, powerMonitor } from 'electron';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { createPreparation } from './preparation';
@@ -15,7 +16,6 @@ import { createSystemReminder } from './reminders/system-reminder';
 import { createEventRouter } from './event-router';
 import { createService, startBridge } from './service';
 import { createPresenceController } from './presence';
-import { createUsage } from './usage';
 import { createPresenceSampler } from './presence-sampler';
 import { appIconPath } from './app-icon';
 import {
@@ -162,7 +162,27 @@ async function bootstrap(): Promise<void> {
         .catch((error) => console.warn('Could not save focus start:', error));
     }
   });
-  const usage = createUsage(service.store);
+  const usage = createUsage(service.store, undefined, undefined, undefined, () => {
+    if (!Notification.isSupported()) return;
+    const zh = service.engine.getSettings().locale === 'zh';
+    const alert = new Notification({
+      title: 'FocusLoop',
+      silent: true,
+      body: zh
+        ? '今日使用额度只剩一分钟以内，请保存进度。'
+        : 'A minute or less remains on a daily limit. Save your work.',
+    });
+    alert.on('click', () => surfaceWindow(BrowserWindow.getAllWindows()));
+    alert.show();
+  });
+  const sleep = () => usage.setPaused('sleep', true);
+  const wake = () => usage.setPaused('sleep', false);
+  const lock = () => usage.setPaused('lock', true);
+  const unlock = () => usage.setPaused('lock', false);
+  powerMonitor.on('suspend', sleep);
+  powerMonitor.on('resume', wake);
+  powerMonitor.on('lock-screen', lock);
+  powerMonitor.on('unlock-screen', unlock);
   const disposeIpc = registerIpcHandlers(
     service,
     router,
@@ -277,8 +297,12 @@ async function bootstrap(): Promise<void> {
     sensor.dispose();
     presence.dispose();
     presenceSampler.dispose();
-    preparation.dispose();
+    powerMonitor.off('suspend', sleep);
+    powerMonitor.off('resume', wake);
+    powerMonitor.off('lock-screen', lock);
+    powerMonitor.off('unlock-screen', unlock);
     usage.dispose();
+    preparation.dispose();
     disposeIpc();
     service.dispose();
   });

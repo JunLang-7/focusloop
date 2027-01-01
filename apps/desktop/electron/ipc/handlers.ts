@@ -54,7 +54,8 @@ import {
   parseMemoryList,
   parsePreferenceDelete,
 } from './validate';
-import type { UsageController } from '../usage';
+import type { createUsage } from '../usage';
+import { parseUsagePair, runUsagePair } from './usage-pair';
 
 interface Handler<TPayload, TResult> {
   readonly channel: string;
@@ -74,7 +75,7 @@ export function createHandlers(
   router: EventRouter,
   preparation: PreparationController,
   presence: PresenceLogSource = { log: () => emptyPresenceLog() },
-  usage?: UsageController,
+  usage?: ReturnType<typeof createUsage>,
 ) {
   function requireUsage() {
     if (!usage) throw new Error('Usage controller unavailable');
@@ -397,16 +398,6 @@ export function createHandlers(
       handle: () => presence.clear?.(),
     }),
     defineHandler({
-      channel: IPC_CHANNELS.getPreparation,
-      parse: parseNoArgs,
-      handle: preparation.view,
-    }),
-    defineHandler({
-      channel: IPC_CHANNELS.changePreparation,
-      parse: parsePreparation,
-      handle: (command) => preparation.command(command),
-    }),
-    defineHandler({
       channel: IPC_CHANNELS.getUsage,
       parse: parseNoArgs,
       handle: () => requireUsage().snapshot(),
@@ -417,9 +408,33 @@ export function createHandlers(
       handle: (settings) => requireUsage().configure(settings),
     }),
     defineHandler({
+      channel: IPC_CHANNELS.usagePair,
+      parse: parseUsagePair,
+      handle: (request) => runUsagePair(requireUsage(), request),
+    }),
+    defineHandler({
+      channel: IPC_CHANNELS.extendUsage,
+      parse: (channel: string, value: unknown) => {
+        if (typeof value !== 'string') throw new Error('Invalid usage key');
+        parseUsageSettings(channel, { enabled: true, limits: { [value]: 1 } });
+        return value;
+      },
+      handle: (key) => requireUsage().extend(key),
+    }),
+    defineHandler({
       channel: IPC_CHANNELS.clearUsage,
       parse: parseNoArgs,
       handle: () => requireUsage().clear(),
+    }),
+    defineHandler({
+      channel: IPC_CHANNELS.getPreparation,
+      parse: parseNoArgs,
+      handle: preparation.view,
+    }),
+    defineHandler({
+      channel: IPC_CHANNELS.changePreparation,
+      parse: parsePreparation,
+      handle: (command) => preparation.command(command),
     }),
     /*
      * The experiment's own readout. The sampler and the notification counters live in the main
@@ -498,8 +513,8 @@ export function createHandlers(
       parse: parseDeleteAllData,
       handle: async () => {
         const outcome = await service.deleteAllData();
+        if (outcome.ok || !outcome.usable) usage?.reset?.();
         if (outcome.ok || !outcome.usable) preparation.reset();
-        if (outcome.ok) usage?.reset?.();
         /*
          * Deleting everything returns the app to a first-run state, which means the questionnaire would
          * come back. A launch that asked to skip it (the e2e harness) keeps skipping: the flag belongs to
@@ -663,7 +678,7 @@ export function registerIpcHandlers(
   router: EventRouter,
   preparation: PreparationController,
   presence?: PresenceLogSource,
-  usage?: UsageController,
+  usage?: ReturnType<typeof createUsage>,
 ): () => void {
   const handlers = createHandlers(service, router, preparation, presence, usage);
 

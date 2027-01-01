@@ -36,50 +36,101 @@ export function startUsage(): void {
   let timer: ReturnType<typeof setInterval> | undefined;
   let retry: ReturnType<typeof setTimeout> | undefined;
   let policy: string[] = [];
-  let writes = Promise.resolve();
+  let writes = Promise.resolve(true);
 
   // Serialize replacements so a late install cannot outlive a disconnect.
   function replace(domains: string[]) {
     policy = domains;
     writes = writes
       .then(async () => {
-        if (!chrome.declarativeNetRequest) return;
-        await chrome.declarativeNetRequest.updateSessionRules({
-          removeRuleIds: [ruleId],
-          addRules: usageRules(domains),
-        });
+        if (!chrome.declarativeNetRequest) return false;
+        const update = () =>
+          chrome.declarativeNetRequest.updateSessionRules({
+            removeRuleIds: [ruleId],
+            addRules: usageRules(domains),
+          });
+        // Session rules survive a bridge disconnect. Retry transient removal
+        // failures within this write so cleanup cannot erase a newer policy.
+        for (const delay of [0, 100, 300]) {
+          if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
+          try {
+            await update();
+            return true;
+          } catch (error) {
+            if (domains.length || delay === 300) throw error;
+          }
+        }
+        return false;
       })
-      .catch(() => {
-        if (policy === domains && domains.length) void replace([]);
+      .catch(() => false)
+      .then((ok) => {
+        if (!ok && policy === domains && domains.length) void replace([]);
+        return ok;
       });
     return writes;
   }
 
+  let sampleId = 0;
   async function tick(ws: WebSocket, token: string) {
+    const sample = ++sampleId;
     const win = await chrome.windows.getLastFocused();
-    if (socket !== ws) return;
+    if (socket !== ws || sample !== sampleId) return;
     const domains = policy;
-    const [active] = win.focused
-      ? await chrome.tabs.query({ active: true, lastFocusedWindow: true })
-      : [];
-    if (socket !== ws || ws.readyState !== WebSocket.OPEN) return;
-    const host = active?.windowId === win.id ? hostname(active?.url) : '';
+    const [active] =
+      win.focused && !win.incognito && win.state !== 'minimized'
+        ? await chrome.tabs.query({ active: true, lastFocusedWindow: true })
+        : [];
+    if (
+      socket !== ws ||
+      sample !== sampleId ||
+      ws.readyState !== WebSocket.OPEN ||
+      Date.now() >= deadline
+    )
+      return;
+    // Revalidate before both attribution and enforcement. An active tab can
+    // still belong to a background window after focus changes mid-query.
+    const eligible = (tab?: chrome.tabs.Tab) =>
+      tab?.active &&
+      !tab.incognito &&
+      !tab.discarded &&
+      !tab.frozen &&
+      !tab.pendingUrl &&
+      tab.windowId === win.id &&
+      win.id !== undefined
+        ? hostname(tab.url)
+        : '';
+    let host = eligible(active);
+    const id = active?.id;
+    if (host && id !== undefined) {
+      const current = await chrome.tabs.get(id).catch(() => undefined);
+      const latest = await chrome.windows.getLastFocused();
+      if (
+        !latest.focused ||
+        latest.id !== win.id ||
+        latest.incognito ||
+        latest.state === 'minimized' ||
+        eligible(current) !== host
+      )
+        host = '';
+    } else host = '';
+    if (
+      socket !== ws ||
+      sample !== sampleId ||
+      ws.readyState !== WebSocket.OPEN ||
+      Date.now() >= deadline
+    )
+      return;
     const browser = /Edg\//.test(navigator.userAgent) ? 'edge' : 'chrome';
     ws.send(JSON.stringify({ token, type: 'USAGE', browser, host }));
     if (
       !host ||
-      !active?.active ||
-      active.id === undefined ||
-      active.pendingUrl ||
+      id === undefined ||
       domains !== policy ||
       domains.includes('*') ||
-      Date.now() >= deadline ||
       !domains.some((d) => host === d || host.endsWith('.' + d))
     )
       return;
-    await chrome.tabs
-      .update(active.id, { url: chrome.runtime.getURL('blocked.html') })
-      .catch(() => {});
+    await chrome.tabs.update(id, { url: chrome.runtime.getURL('blocked.html') }).catch(() => {});
   }
 
   function stop() {
@@ -156,7 +207,7 @@ export function startUsage(): void {
   chrome.permissions.onRemoved.addListener(() => void restart());
   chrome.runtime.onMessage.addListener((message, _sender, respond) => {
     if (message?.type !== 'usage-stop') return false;
-    void stop().then(() => respond(true));
+    void stop().then((cleared) => respond(cleared));
     return true;
   });
   chrome.alarms.onAlarm.addListener(() => {
