@@ -30,6 +30,7 @@ const api: FocusLoopApi = {
   importMaterial: (request) =>
     ipcRenderer.invoke(IPC_CHANNELS.importMaterial, {
       ...payload.importMaterial(request.fileName, request.content),
+      ...(request.choices ? { choices: request.choices } : {}),
       ...(request.planToken ? { planToken: request.planToken } : {}),
     }),
   listMaterials: () => ipcRenderer.invoke(IPC_CHANNELS.listMaterials, payload.none()),

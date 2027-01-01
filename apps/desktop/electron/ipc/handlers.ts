@@ -151,7 +151,12 @@ export function createHandlers(
       channel: IPC_CHANNELS.importMaterial,
       parse: parseImportMaterial,
       handle: (request) =>
-        engine.importMaterial(request.fileName, request.content, request.planToken),
+        engine.importMaterial(
+          request.fileName,
+          request.content,
+          request.planToken,
+          request.choices,
+        ),
     }),
     defineHandler({
       channel: IPC_CHANNELS.startSession,

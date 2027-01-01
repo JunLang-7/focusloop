@@ -1,3 +1,4 @@
+import type { StudyChoice } from '@focusloop/shared-types';
 import { Injectable, effect, signal, computed } from '@angular/core';
 import {
   DEFAULT_AMBIENT_SOUND,
@@ -942,12 +943,14 @@ export class AppStateService {
     fileName: string,
     content: string,
     planToken?: string,
+    choices?: readonly StudyChoice[],
   ): Promise<MaterialImportResult | null> {
     let result: MaterialImportResult | null = null;
     await this.run(async () => {
       const imported = await this.api.importMaterial({
         fileName,
         content,
+        ...(choices ? { choices } : {}),
         ...(planToken ? { planToken } : {}),
       });
       result = {

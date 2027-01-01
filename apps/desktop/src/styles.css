@@ -1435,12 +1435,7 @@ textarea:focus {
  * Pasting is the fallback now, so it takes no room until it is asked for and introduces itself in one
  * muted line rather than as a second full form sitting beside the first.
  */
-.paste-fallback > summary {
-  margin-bottom: 10px;
-  color: var(--text-muted);
-  font-size: 13px;
-  cursor: pointer;
-}
+
 
 /* ---------------------------------------------------------------- buttons */
 

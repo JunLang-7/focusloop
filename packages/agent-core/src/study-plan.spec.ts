@@ -1,3 +1,4 @@
+import { studyChoices } from '@focusloop/shared-types';
 import { expect, it, vi } from 'vitest';
 import { OpenAICompatibleProvider, createProviderSelection } from '@focusloop/llm-provider';
 import { createTestEngine } from './test-helpers';
@@ -96,6 +97,34 @@ it('uses the compatible chat endpoint without exposing a file path, and falls ba
     const backup = await ctx.engine.planMaterial('private-name.txt', body, true);
     expect(backup.mode).toBe('fallback');
     expect(backup.course.quizzes[0]?.options).toHaveLength(3);
+  } finally {
+    ctx.close();
+  }
+});
+
+it('rejects empty, duplicate and invalid choices before saving, then persists the selected order', async () => {
+  const ctx = createTestEngine();
+  try {
+    const content = 'Alpha lesson text.\n\nBeta lesson text.\n\nGamma lesson text.';
+    const e = ctx.engine;
+    const p = await e.planMaterial('study.txt', content, false);
+    const list = studyChoices(p.course);
+    const save = (choices: typeof list) => e.importMaterial('study.txt', content, p.token, choices);
+    expect(() => save(list.map((c) => ({ ...c, included: false })))).toThrow();
+    expect(() => save(list.map(() => list[0]!))).toThrow();
+    expect(() => save(list.map((c) => ({ ...c, read: 0 })))).toThrow();
+    expect(e.listMaterials()).toHaveLength(0);
+    save([{ ...list[1]!, read: 7, quiz: 4 }, list[0]!, { ...list[2]!, included: false }]);
+    e.refreshAuthoredCourses();
+    const saved = e.getCourse(p.course.id)!;
+    expect(saved.microTasks.map((t) => t.estimatedMinutes)).toEqual([7, 4, 3, 2]);
+    expect(saved.concepts[0]?.id).toBe(list[1]?.id);
+    expect(saved.quizzes.map((q) => q.taskId).sort()).toEqual(
+      saved.microTasks
+        .filter((t) => t.kind === 'quiz')
+        .map((t) => t.id)
+        .sort(),
+    );
   } finally {
     ctx.close();
   }

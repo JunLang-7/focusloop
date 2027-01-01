@@ -1,3 +1,4 @@
+import { arrangeStudy, type StudyChoice } from '@focusloop/shared-types';
 import type { StudyPreview } from '@focusloop/shared-types';
 import { planCourse } from './study-plan';
 import { createHash, randomUUID } from 'node:crypto';
@@ -536,19 +537,25 @@ export class FocusLoopEngine {
     return { ...plan, token };
   }
 
-  importMaterial(fileName: string, content: string, planToken?: string): ImportMaterialResponse {
+  importMaterial(
+    fileName: string,
+    content: string,
+    planToken?: string,
+    choices?: readonly StudyChoice[],
+  ): ImportMaterialResponse {
     const now = this.clock();
     const { document, warnings } = parseMaterial({ fileName, content, now });
 
     const draft = planToken ? this.pendingPlan : null;
     if (planToken && (!draft || draft.token !== planToken || draft.hash !== document.contentHash))
       throw Error('Study preview expired');
+    const arranged = draft && choices ? arrangeStudy(draft.course, choices) : draft?.course;
     const existing = this.store.getMaterialByHash(document.contentHash);
     const material: MaterialDocument = existing ?? document;
     if (existing === null) this.store.saveMaterial(material);
 
-    const generated = draft
-      ? { course: draft.course, warnings: [] }
+    const generated = arranged
+      ? { course: arranged, warnings: [] }
       : generateCourse(material, { copy: this.copy().task });
     const courseExists = this.store.getCourse(generated.course.id) !== null;
     if (!courseExists) {

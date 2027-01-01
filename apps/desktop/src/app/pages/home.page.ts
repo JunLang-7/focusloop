@@ -1,4 +1,9 @@
-import type { StudyPreview } from '@focusloop/shared-types';
+import {
+  arrangeStudy,
+  studyChoices,
+  type StudyChoice,
+  type StudyPreview,
+} from '@focusloop/shared-types';
 import { Component, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { FlightComponent } from '../components/flight.component';
@@ -6,7 +11,6 @@ import { JourneyService } from '../core/journey.service';
 import { AppStateService } from '../core/app-state.service';
 import { I18nService } from '../core/i18n/i18n.service';
 import { STATE_KEYS } from '../core/i18n/labels';
-import type { MessageKey } from '../core/i18n/messages.en';
 import { MoodCheckinComponent } from '../components/mood-checkin.component';
 import { formatDuration } from '../core/format';
 import {
@@ -14,17 +18,9 @@ import {
   describeBytes,
   describeLimit,
   isFileDrag,
-  isImportableFileName,
   readImportFile,
   type ImportFileOutcome,
 } from '../core/import-file';
-
-/**
- * What an import is missing, in the order the form asks for it: a name, a name the parser can read,
- * and something to import. Each one is stated under the button rather than sent to the main process
- * to come back as a channel error.
- */
-type ImportProblem = 'missing' | 'format' | 'empty-text';
 
 /** Screen 1 of 5: continue, browse courses, import material. */
 @Component({
@@ -120,6 +116,31 @@ type ImportProblem = 'missing' | 'format' | 'empty-text';
       }
     `,
     `
+      .plan-line {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+        padding: 12px 0;
+        border-bottom: 1px solid var(--border);
+        font-size: 14px;
+      }
+      .plan-line .topic {
+        flex: 1 1 180px;
+        overflow-wrap: anywhere;
+      }
+      .plan-line select {
+        font: inherit;
+        color: inherit;
+        background: var(--bg);
+        padding: 6px;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+      }
+      .plan-line input {
+        width: auto;
+        accent-color: var(--accent);
+      }
       .plan-preview {
         margin: 16px 0;
         padding: 18px 20px;
@@ -328,28 +349,70 @@ type ImportProblem = 'missing' | 'format' | 'empty-text';
           <p role="status">{{ t('study.working') }}</p>
         }
         @if (plan(); as preview) {
+          @let course = adjusted()!;
           <section class="plan-preview" data-testid="study-preview">
             <p class="eyebrow">{{ t(modeKeys[preview.mode]) }}</p>
-            <h3>{{ preview.course.title }}</h3>
+            <h3>{{ course.title }}</h3>
             <p class="small">
               {{
                 t('study.counts', {
                   minutes: totalMinutes().toString(),
-                  tasks: preview.course.microTasks.length.toString(),
-                  questions: preview.course.quizzes.length.toString(),
+                  tasks: course.microTasks.length.toString(),
+                  questions: course.quizzes.length.toString(),
                 })
               }}
             </p>
             @if (preview.partial) {
               <p class="small">{{ t('study.partial') }}</p>
             }
-            @for (point of preview.course.concepts.slice(0, 3); track point.id) {
+            @for (point of course.concepts.slice(0, 3); track point.id) {
               <p class="small">· {{ point.summary }}</p>
+            }
+            @if (preview.mode !== 'existing') {
+              <details data-testid="adjust-plan">
+                <summary>{{ t('study.adjust') }}</summary>
+                @for (c of choices(); track c.id; let i = $index) {
+                  <div class="plan-line" data-testid="plan-line">
+                    <label class="topic"
+                      ><input
+                        type="checkbox"
+                        [checked]="c.included"
+                        [disabled]="c.included && course.concepts.length === 1"
+                        (change)="change(i, { included: !c.included })"
+                      />
+                      {{ topic(c.id) }}</label
+                    >
+                    @if (c.included) {
+                      @for (k of kinds; track k) {
+                        <label
+                          >{{ t(k === 'read' ? 'study.read' : 'study.quiz') }}
+                          <select [value]="c[k]" (change)="duration(i, k, $event)">
+                            @for (n of durations; track n) {
+                              <option [value]="n" [selected]="n === c[k]">
+                                {{ t('course.minutes', { minutes: n.toString() }) }}
+                              </option>
+                            }
+                          </select></label
+                        >
+                      }
+                    }
+                    <button class="btn btn--small" [disabled]="$first" (click)="move(i, -1)">
+                      {{ t('study.up') }}
+                    </button>
+                    <button class="btn btn--small" [disabled]="$last" (click)="move(i, 1)">
+                      {{ t('study.down') }}
+                    </button>
+                  </div>
+                }
+                <button class="btn btn--ghost" (click)="resetChoices()">
+                  {{ t('study.reset') }}
+                </button>
+              </details>
             }
             <details>
               <summary>{{ t('study.steps') }}</summary>
               <ol>
-                @for (step of preview.course.microTasks; track step.id) {
+                @for (step of course.microTasks; track step.id) {
                   <li>
                     <strong>{{ step.title }}</strong> ·
                     {{ t('course.minutes', { minutes: step.estimatedMinutes.toString() }) }}
@@ -357,7 +420,7 @@ type ImportProblem = 'missing' | 'format' | 'empty-text';
                   </li>
                 }
               </ol>
-              @for (q of preview.course.quizzes; track q.id) {
+              @for (q of course.quizzes; track q.id) {
                 <p class="small">{{ q.question }}</p>
               }
             </details>
@@ -376,68 +439,16 @@ type ImportProblem = 'missing' | 'format' | 'empty-text';
             <button
               class="btn btn--primary"
               data-testid="plan-start"
-              [disabled]="!canImport() || !preview.course.microTasks.length"
-              (click)="importMaterial(true)"
+              [disabled]="!canImport() || !course.microTasks.length"
+              (click)="importMaterial()"
             >
               {{ t('study.start') }}
             </button>
           </section>
         }
-        <details class="paste-fallback">
-          <summary>{{ t('home.import.pasteSummary') }}</summary>
-          <label class="field">
-            <span>{{ t('home.import.fileName') }}</span>
-            <input
-              type="text"
-              data-testid="import-file-name"
-              [placeholder]="t('home.import.placeholder')"
-              [value]="fileName()"
-              (input)="onFileName($event)"
-            />
-            <span class="muted small">{{ t('home.import.nameHint') }}</span>
-          </label>
-
-          <label class="field">
-            <span>{{ t('home.import.content') }}</span>
-            <textarea
-              rows="6"
-              [placeholder]="t('home.import.contentPlaceholder')"
-              [value]="content()"
-              (input)="onContent($event)"
-            ></textarea>
-          </label>
-        </details>
-        <!--
-          The button is disabled rather than allowed to fail. An empty file name used to reach the
-          IPC boundary and come back as a validation error naming the channel and the field, and a
-          name the parser cannot place still did: importing typed.rst answered with "Error invoking
-          remote method 'focusloop:material:import': MaterialParseError: Cannot determine a supported
-          format for typed.rst." — the main process describing its own contract rather than telling
-          the learner what to do about it. There are three rules now, and the third is the text: an
-          import with nothing in it made a course with no concepts in it, which reads as success and
-          is not one. All three are applied here, where the mistake is, and the reason is stated next
-          to the control instead of in a banner. One line states whichever rule is being broken.
-        -->
-        <div class="row">
-          <button
-            type="button"
-            class="btn btn--ghost"
-            data-testid="import-submit"
-            [disabled]="!canImport()"
-            (click)="importMaterial()"
-          >
-            {{ t(plan() ? 'study.save' : 'home.import.action') }}
-          </button>
-          @if (reading()) {
-            <span role="status">{{ t('home.import.reading') }}</span>
-          } @else if (importProblem(); as problem) {
-            <span class="muted small" data-testid="import-needs-name">{{
-              t(PROBLEM_KEYS[problem])
-            }}</span>
-          } @else if (importSummary(); as summary) {
-            <span class="muted small" data-testid="import-summary">{{ summary }}</span>
-          }
-        </div>
+        @if (reading()) {
+          <p role="status">{{ t('home.import.reading') }}</p>
+        }
       </div>
     </section>
   `,
@@ -451,31 +462,8 @@ export class HomePage {
   protected readonly t = this.i18n.t;
   protected readonly courses = this.state.courses;
   protected readonly snapshot = this.state.snapshot;
-  protected readonly importSummary = signal<string | null>(null);
-  /**
-   * Why the file that was just picked was not taken. Kept apart from `importSummary`, because the two
-   * answer different questions — what the import produced, and why there is nothing to import yet —
-   * and one slot let each overwrite the other.
-   */
   protected readonly pickNotice = signal<string | null>(null);
-  protected readonly fileName = signal('notes.md');
-  /**
-   * What the import is still missing, if anything — `null` when it may go ahead.
-   *
-   * Three rules, one line under the button. A name of nothing but spaces is still nothing: the main
-   * process rejects an empty `fileName` (`asString` in `electron/ipc/validate.ts`), and the renderer
-   * applies the same rule before sending rather than letting the learner meet it as a channel error.
-   * A name the parser cannot read is the same kind of mistake — no extension, or one it does not
-   * know — and it has the same answer: say so where the name is, rather than send it and come back
-   * with `Error invoking remote method 'focusloop:material:import': MaterialParseError: …`, which
-   * names a channel and an error class and not one thing to do about it. And the text has to be
-   * there: an import of nothing made a course with no concepts in it and reported it as a success.
-   */
-  protected readonly importProblem = computed<ImportProblem | null>(() => {
-    if (this.fileName().trim().length === 0) return 'missing';
-    if (!isImportableFileName(this.fileName())) return 'format';
-    return this.content().trim().length === 0 ? 'empty-text' : null;
-  });
+  private readonly fileName = signal('');
   protected readonly plan = signal<StudyPreview | null>(null);
   protected readonly autoAi = signal(false);
   protected setAutoAi(event: Event) {
@@ -491,8 +479,32 @@ export class HomePage {
     fallback: 'study.fallback',
     existing: 'study.existing',
   } as const;
+  protected readonly choices = signal<StudyChoice[]>([]);
+  protected readonly adjusted = computed(() => {
+    const p = this.plan();
+    if (!p) return null;
+    return p.mode === 'existing' ? p.course : arrangeStudy(p.course, this.choices());
+  });
+  protected resetChoices() {
+    const p = this.plan();
+    if (p) this.choices.set(studyChoices(p.course));
+  }
+  protected move(index: number, delta: number) {
+    const list = [...this.choices()];
+    const to = index + delta;
+    if (to < 0 || to >= list.length) return;
+    [list[index], list[to]] = [list[to]!, list[index]!];
+    this.choices.set(list);
+  }
+  protected change(index: number, patch: Partial<StudyChoice>) {
+    this.choices.update((list) => list.map((v, i) => (i === index ? { ...v, ...patch } : v)));
+  }
+  protected topic(id: string) {
+    return this.plan()?.course.concepts.find((c) => c.id === id)?.title;
+  }
+  protected readonly durations = Array.from({ length: 30 }, (_, i) => i + 1);
   protected readonly totalMinutes = computed(
-    () => this.plan()?.course.microTasks.reduce((sum, v) => sum + v.estimatedMinutes, 0) ?? 0,
+    () => this.adjusted()?.microTasks.reduce((sum, v) => sum + v.estimatedMinutes, 0) ?? 0,
   );
   private generation = 0;
   private invalidatePlan() {
@@ -510,7 +522,15 @@ export class HomePage {
         content: this.content(),
         online,
       });
-      if (id === this.generation) this.plan.set(preview);
+      if (id === this.generation) {
+        if (
+          !this.plan() ||
+          this.plan()?.course.id !== preview.course.id ||
+          preview.mode === 'existing'
+        )
+          this.choices.set(studyChoices(preview.course));
+        this.plan.set(preview);
+      }
     } catch {
       if (id === this.generation) this.pickNotice.set(this.t('study.failed'));
     } finally {
@@ -519,22 +539,10 @@ export class HomePage {
   }
   protected readonly reading = signal(false);
   protected readonly canImport = computed(
-    () => !this.reading() && !this.planning() && !this.saving() && this.importProblem() === null,
+    () => !this.reading() && !this.planning() && !this.saving() && !!this.plan(),
   );
-  protected readonly PROBLEM_KEYS: Record<ImportProblem, MessageKey> = {
-    missing: 'home.import.needFileName',
-    format: 'home.import.needFormat',
-    'empty-text': 'home.import.needText',
-  };
-  protected readonly content = signal('');
-  /** True while a file is being dragged over the zone, which is the zone's only visible feedback. */
+  private readonly content = signal('');
   protected readonly dragging = signal(false);
-  /**
-   * The file the form is holding, once one has been read.
-   *
-   * `null` for a paste, which is a name typed by hand and nothing else — and staying null then is
-   * right: a row claiming a file would be claiming something the app never read.
-   */
   protected readonly picked = signal<{ name: string; size: string } | null>(null);
   /** The formats the chooser offers, and the size it accepts. Both stated on the zone itself. */
   protected readonly ACCEPTED_TYPES =
@@ -556,20 +564,6 @@ export class HomePage {
 
   protected elapsed(): string {
     return formatDuration(this.snapshot()?.progress.elapsedMs ?? 0);
-  }
-
-  protected onFileName(event: Event): void {
-    this.invalidatePlan();
-    this.readId++;
-    this.reading.set(false);
-    this.fileName.set((event.target as HTMLInputElement).value);
-  }
-
-  protected onContent(event: Event): void {
-    this.invalidatePlan();
-    this.readId++;
-    this.reading.set(false);
-    this.content.set((event.target as HTMLTextAreaElement).value);
   }
 
   private readId = 0;
@@ -662,20 +656,14 @@ export class HomePage {
     void this.readMaterial(file);
   }
 
-  /**
-   * Empties the form back to a paste-shaped one: a name is the learner's to type, and the text is
-   * gone with the file it came from. The name is left alone rather than cleared, because a name is
-   * the one thing here that can be worth keeping.
-   */
   protected clearPicked(): void {
     this.invalidatePlan();
     this.readId++;
     this.reading.set(false);
     this.picked.set(null);
-    this.fileName.set('notes.md');
+    this.fileName.set('');
     this.content.set('');
     this.pickNotice.set(null);
-    this.importSummary.set(null);
   }
 
   /**
@@ -689,7 +677,7 @@ export class HomePage {
       this.content.set(result.content);
       void this.prepare(this.onlineAvailable() && this.autoAi());
       this.picked.set({ name: result.fileName, size: describeBytes(sizeBytes) });
-      this.importSummary.set(null);
+
       this.pickNotice.set(null);
       return;
     }
@@ -726,39 +714,29 @@ export class HomePage {
     void this.state.startSession(courseId).then(() => this.router.navigate(['/focus']));
   }
 
-  protected importMaterial(start = false): void {
-    if (!this.canImport()) return;
+  protected readonly kinds = ['read', 'quiz'] as const;
+  protected duration(i: number, k: 'read' | 'quiz', event: Event) {
+    this.change(i, { [k]: Number((event.target as HTMLSelectElement).value) });
+  }
+  protected async importMaterial() {
     const plan = this.plan();
+    if (!plan || !this.canImport()) return;
     this.saving.set(true);
-    /*
-     * The last answer goes before the new import is sent.
-     *
-     * The line under the button answers "what did that press make", and it was left standing until the
-     * next answer arrived: while an import was in flight the counts on screen belonged to the press
-     * before it, and an import that came back empty or not at all left those counts standing as if
-     * they were its own. Clearing it keeps the line to the one import it describes.
-     */
-    this.importSummary.set(null);
-    void this.state
-      .importMaterial(this.fileName(), this.content(), plan?.token)
-      .then(async (result) => {
-        if (result && start && plan) {
-          await this.state.startSession(plan.course.id);
-          if (this.snapshot()?.session.courseId === plan.course.id)
-            await this.router.navigate(['/focus'], {
-              info: { startPlan: this.snapshot()?.session.id },
-            });
-        }
-        this.importSummary.set(
-          result === null
-            ? null
-            : this.t('home.import.result', {
-                title: result.title,
-                concepts: String(result.conceptsCreated),
-                tasks: String(result.microTasksCreated),
-              }),
-        );
-      })
-      .finally(() => this.saving.set(false));
+    try {
+      const result = await this.state.importMaterial(
+        this.fileName(),
+        this.content(),
+        plan.token,
+        plan.mode === 'existing' ? undefined : this.choices(),
+      );
+      if (!result) return;
+      const old = this.snapshot()?.session.id;
+      await this.state.startSession(plan.course.id);
+      const session = this.snapshot()?.session;
+      if (session && session.id !== old && session.courseId === plan.course.id)
+        await this.router.navigate(['/focus'], { info: { startPlan: session.id } });
+    } finally {
+      this.saving.set(false);
+    }
   }
 }

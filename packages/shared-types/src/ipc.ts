@@ -10,7 +10,7 @@ import type {
   DiscoverModelsResult,
 } from './llm-settings';
 import type { AdaptiveTaskDraft } from './adaptive-task';
-import type { Course } from './course';
+import type { Course, StudyChoice } from './course';
 import type { QuizAnswerRequest, QuizAnswerResult } from './quiz';
 import type { AnswerSourceResponse } from './answer-source';
 import type { LearningCheckpoint } from './checkpoint';
@@ -192,6 +192,7 @@ export interface StudyPreview {
 }
 export interface ImportMaterialRequest {
   readonly planToken?: string;
+  readonly choices?: readonly StudyChoice[];
 
   readonly fileName: string;
   readonly content: string;

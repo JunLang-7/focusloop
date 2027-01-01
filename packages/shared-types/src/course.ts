@@ -52,3 +52,53 @@ export interface InterruptionFixture {
   readonly durationMs: number;
   readonly description: string;
 }
+
+export interface StudyChoice {
+  readonly id: string;
+  readonly included: boolean;
+  readonly read: number;
+  readonly quiz: number;
+}
+
+export function studyChoices(course: Course): StudyChoice[] {
+  return course.concepts.map(({ id }) => ({
+    id,
+    included: true,
+    read:
+      course.microTasks.find((t) => t.conceptId === id && t.kind === 'read')?.estimatedMinutes ?? 3,
+    quiz:
+      course.microTasks.find((t) => t.conceptId === id && t.kind === 'quiz')?.estimatedMinutes ?? 2,
+  }));
+}
+
+export function arrangeStudy(course: Course, choices: readonly StudyChoice[]): Course {
+  const valid = (v: number) => Number.isInteger(v) && v >= 1 && v <= 30;
+  if (
+    !Array.isArray(choices) ||
+    choices.length !== course.concepts.length ||
+    !choices.some((c) => c.included) ||
+    new Set(choices.map((c) => c.id)).size !== choices.length ||
+    choices.some(
+      (c) =>
+        !course.concepts.some((p) => p.id === c.id) ||
+        typeof c.included !== 'boolean' ||
+        !valid(c.read) ||
+        !valid(c.quiz),
+    )
+  )
+    throw Error('Invalid study choices');
+  const selected = choices.filter((c) => c.included);
+  const concepts = selected.map((c, order) => ({
+    ...course.concepts.find((p) => p.id === c.id)!,
+    order,
+  }));
+  const microTasks = selected
+    .flatMap((c) =>
+      course.microTasks
+        .filter((t) => t.conceptId === c.id)
+        .map((t) => ({ ...t, estimatedMinutes: t.kind === 'quiz' ? c.quiz : c.read })),
+    )
+    .map((t, order) => ({ ...t, order }));
+  const quizzes = selected.flatMap((c) => course.quizzes.filter((q) => q.conceptId === c.id));
+  return { ...course, concepts, microTasks, quizzes };
+}
