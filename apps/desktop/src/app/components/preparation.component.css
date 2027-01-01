@@ -90,7 +90,12 @@ svg {
 .instructions p {
   line-height: 1.65;
 }
+.relay-host {
+  overflow-wrap: anywhere;
+}
 img {
+  max-width: 100%;
+  height: auto;
   border-radius: var(--radius-sm);
 }
 .preparing {

@@ -127,15 +127,7 @@ import { formatClock, formatDuration } from '../core/format';
                 <rect x="5" y="1.5" width="10" height="17" rx="2" />
                 <path d="M9 15.5h2" />
               </svg>
-              {{
-                t(
-                  data.link === 'connected'
-                    ? 'prep.connected'
-                    : data.link === 'off'
-                      ? 'prep.pair'
-                      : 'prep.waiting'
-                )
-              }}
+              {{ t(linkLabel[data.link]) }}
             </button>
             <button
               type="button"
@@ -151,7 +143,17 @@ import { formatClock, formatDuration } from '../core/format';
             <div class="extra line">
               <div class="instructions">
                 <strong>{{ t('prep.pair') }}</strong>
-                <p class="muted small">{{ t('prep.pairHint') }}</p>
+                <p class="muted small">
+                  {{ t(data.relayEnabled ? 'prep.relayHint' : 'prep.pairHint') }}
+                </p>
+                @if (data.relayHost) {
+                  <p class="small muted relay-host">
+                    {{ t('prep.relayHost', { host: data.relayHost }) }}
+                  </p>
+                }
+                @if (data.link === 'reconnecting') {
+                  <p class="late small" role="status">{{ t('prep.relayRetry') }}</p>
+                }
                 @if (data.link === 'unavailable') {
                   <p class="late small" role="status">{{ t('prep.unavailable') }}</p>
                 }
@@ -165,6 +167,17 @@ import { formatClock, formatDuration } from '../core/format';
                       [disabled]="busy()"
                     >
                       {{ t(data.link === 'off' ? 'prep.enable' : 'prep.retry') }}
+                    </button>
+                  }
+                  @if (data.relayHost && !data.relayEnabled) {
+                    <button
+                      type="button"
+                      class="btn btn--small"
+                      data-testid="preparation-relay"
+                      [disabled]="busy()"
+                      (click)="act('pair-relay')"
+                    >
+                      {{ t('prep.enableRelay') }}
                     </button>
                   }
                   @if (data.link !== 'off') {
@@ -183,8 +196,8 @@ import { formatClock, formatDuration } from '../core/format';
                 <img
                   [src]="data.qr"
                   [alt]="t('prep.qr')"
-                  width="168"
-                  height="168"
+                  [width]="data.relayEnabled ? 240 : 168"
+                  [height]="data.relayEnabled ? 240 : 168"
                   data-testid="preparation-qr"
                 />
               }
@@ -219,6 +232,14 @@ export class PreparationComponent {
   protected readonly view = signal<PreparationView | null>(null);
   protected readonly t = inject(I18nService).t;
   protected readonly minutes = PREPARATION_MINUTES;
+  protected readonly linkLabel = {
+    off: 'prep.pair',
+    waiting: 'prep.waiting',
+    connected: 'prep.connected',
+    unavailable: 'prep.offline',
+    relay: 'prep.relayConnected',
+    reconnecting: 'prep.reconnecting',
+  } as const;
   protected readonly now = signal(Date.now());
   protected readonly pairing = signal(false);
   protected readonly records = signal(false);

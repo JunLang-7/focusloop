@@ -69,7 +69,16 @@ const en = {
   'prep.again': 'Get ready again',
   'prep.pair': 'Connect phone',
   'prep.waiting': 'Waiting for phone',
-  'prep.connected': 'Phone connected',
+  'prep.connected': 'Phone connected · Local',
+  'prep.relayConnected': 'Phone connected · Relay',
+  'prep.offline': 'Phone offline',
+  'prep.reconnecting': 'Reconnecting to relay',
+  'prep.relayRetry':
+    'Check your internet connection and relay address. Local timing is still available.',
+  'prep.relayHost': 'Encrypted relay · {host}',
+  'prep.enableRelay': 'Enable cross-network pairing',
+  'prep.relayHint':
+    'Scan the new code on your phone and confirm the relay. The phone tries the local network first, then relays only the encrypted timer. Keep the code private.',
   'prep.history': 'Preparation history',
   'prep.help':
     'Time from opening FocusLoop to starting focus, including time away or locked. The last 20 starts are kept on this device.',

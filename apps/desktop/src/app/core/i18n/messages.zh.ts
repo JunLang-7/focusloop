@@ -66,7 +66,15 @@ export const zh: Record<MessageKey, string> = {
   'prep.again': '再准备一次',
   'prep.pair': '连接手机',
   'prep.waiting': '等待手机连接',
-  'prep.connected': '手机已连接',
+  'prep.connected': '手机已连接 · 局域网',
+  'prep.relayConnected': '手机已连接 · 跨网络',
+  'prep.offline': '手机离线',
+  'prep.reconnecting': '正在重连中继',
+  'prep.relayRetry': '请检查网络和中继地址。本机仍可计时。',
+  'prep.relayHost': '加密中继 · {host}',
+  'prep.enableRelay': '开启跨网络配对',
+  'prep.relayHint':
+    '请在手机上扫描新码并确认中继地址。手机优先直连，失败后通过中继同步加密的计时状态。请勿分享配对码。',
   'prep.history': '专注前用时',
   'prep.help':
     '记录打开 FocusLoop 到开始专注的时间，包括锁屏和切换应用的时间。最近 20 次保存在本机。',
