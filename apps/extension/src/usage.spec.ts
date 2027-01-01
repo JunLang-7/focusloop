@@ -37,7 +37,7 @@ it.each(['expiry', 'disconnect', 'disable'])(
       runtime: { onMessage: { addListener: messages }, getURL: (path: string) => path },
       alarms: { onAlarm: event },
       permissions: { contains: async () => true, onRemoved: event },
-      windows: { getLastFocused: async () => win },
+      windows: { getLastFocused: async () => ({ ...win }) },
       tabs: { query, update, get: async () => ({ ...tab }) },
       declarativeNetRequest: {
         updateSessionRules: rules,
@@ -83,11 +83,23 @@ it.each(['expiry', 'disconnect', 'disable'])(
       host: 'a.douyin.com',
     });
     expect(update).toHaveBeenCalledWith(2, { url: 'blocked.html' });
+    // The window loses focus while the active tab query is in flight.
+    query.mockImplementationOnce(async () => {
+      win.focused = false;
+      return [tab];
+    });
+    policy(['douyin.com']);
+    await tick();
+    expect(JSON.parse(send.mock.lastCall?.[0]).host).toBe('');
+    expect(update).toHaveBeenCalledTimes(1);
+    win.focused = true;
+    policy(['douyin.com']);
     // The tab navigates away between the initial query and enforcement.
     const stale = { ...tab };
     tab.url = 'https://notdouyin.com';
     query.mockResolvedValueOnce([stale]);
     await tick();
+    expect(JSON.parse(send.mock.lastCall?.[0]).host).toBe('');
     expect(update).toHaveBeenCalledTimes(1);
     policy(['douyin.com']);
     await tick();

@@ -87,49 +87,50 @@ export function startUsage(): void {
       Date.now() >= deadline
     )
       return;
-    const host =
-      active?.active &&
-      !active.incognito &&
-      !active.discarded &&
-      !active.frozen &&
-      !active.pendingUrl &&
-      active.windowId === win.id &&
+    // Revalidate before both attribution and enforcement. An active tab can
+    // still belong to a background window after focus changes mid-query.
+    const eligible = (tab?: chrome.tabs.Tab) =>
+      tab?.active &&
+      !tab.incognito &&
+      !tab.discarded &&
+      !tab.frozen &&
+      !tab.pendingUrl &&
+      tab.windowId === win.id &&
       win.id !== undefined
-        ? hostname(active.url)
+        ? hostname(tab.url)
         : '';
+    let host = eligible(active);
+    const id = active?.id;
+    if (host && id !== undefined) {
+      const current = await chrome.tabs.get(id).catch(() => undefined);
+      const latest = await chrome.windows.getLastFocused();
+      if (
+        !latest.focused ||
+        latest.id !== win.id ||
+        latest.incognito ||
+        latest.state === 'minimized' ||
+        eligible(current) !== host
+      )
+        host = '';
+    } else host = '';
+    if (
+      socket !== ws ||
+      sample !== sampleId ||
+      ws.readyState !== WebSocket.OPEN ||
+      Date.now() >= deadline
+    )
+      return;
     const browser = /Edg\//.test(navigator.userAgent) ? 'edge' : 'chrome';
     ws.send(JSON.stringify({ token, type: 'USAGE', browser, host }));
     if (
       !host ||
-      !active?.active ||
-      active.id === undefined ||
-      active.pendingUrl ||
+      id === undefined ||
       domains !== policy ||
       domains.includes('*') ||
-      Date.now() >= deadline ||
       !domains.some((d) => host === d || host.endsWith('.' + d))
     )
       return;
-    // Never redirect a replacement page based on an earlier tab snapshot.
-    const current = await chrome.tabs.get(active.id).catch(() => undefined);
-    if (
-      !current?.active ||
-      current.windowId !== win.id ||
-      current.incognito ||
-      current.discarded ||
-      current.frozen ||
-      current.pendingUrl ||
-      hostname(current.url) !== host ||
-      socket !== ws ||
-      ws.readyState !== WebSocket.OPEN ||
-      sample !== sampleId ||
-      domains !== policy ||
-      Date.now() >= deadline
-    )
-      return;
-    await chrome.tabs
-      .update(active.id, { url: chrome.runtime.getURL('blocked.html') })
-      .catch(() => {});
+    await chrome.tabs.update(id, { url: chrome.runtime.getURL('blocked.html') }).catch(() => {});
   }
 
   function stop() {
